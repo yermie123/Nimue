@@ -1,0 +1,13 @@
+{
+  "skills": {
+    "lynx-devtool": {
+      "commit": "7377d147c7444f94f8121709c8e979a811002206",
+      "computedHash": "a28774e3d3a127a7a781e29f6d50437e6c195485d516b159feb89b82dcf76ca5",
+      "installMode": "copy",
+      "skillPath": "skills/lynx-devtool/SKILL.md",
+      "source": "lynx-community/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
