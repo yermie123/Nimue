@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.yermie.nimue.data.repo.NimueRepository
+import com.yermie.nimue.update.UpdateManager
 import kotlinx.coroutines.launch
 
 private enum class Tabs(val label: String, val icon: ImageVector) {
@@ -100,7 +101,13 @@ fun AppRoot(
         }
     }
     LaunchedEffect(loggedIn) {
-        if (loggedIn) runSync(showErrors = false)
+        if (loggedIn) {
+            runSync(showErrors = false)
+            val update = runCatching { UpdateManager.checkForUpdate(repo.store.updateRepo) }.getOrNull()
+            if (update != null) {
+                snackbar.showSnackbar("Nimue ${update.version} is available — update in Settings.")
+            }
+        }
     }
 
     if (!loggedIn) {

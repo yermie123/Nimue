@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { and, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { dangerPasswordSchema } from '@nimue/shared';
 import { getDb } from '../db/client.js';
@@ -16,6 +16,7 @@ import {
   tasks,
 } from '../db/schema.js';
 import { requireReauth, requireUser, resolveAiConfig } from '../lib/auth.js';
+import { notFound } from '../lib/errors.js';
 import { maybeCondenseConversation } from '../lib/ai/condense.js';
 import { recordSystemEvent, getUsageSummary } from '../lib/usage.js';
 import {
@@ -118,7 +119,7 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
       .delete(memories)
       .where(and(eq(memories.id, id), eq(memories.userId, user.id)))
       .returning({ id: memories.id });
-    if (!row) throw new Error('Memory not found');
+    if (!row) throw notFound('Memory not found');
     return { ok: true };
   });
 
@@ -156,7 +157,7 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
           .where(eq(conversations.userId, user.id));
 
     if (body.conversationId && convs.length === 0) {
-      throw new Error('Conversation not found');
+      throw notFound('Conversation not found');
     }
 
     const results = [];
@@ -205,7 +206,4 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
       deletedMemories: memCountRows.length,
     };
   });
-
-  void inArray;
-  void isNull;
 }

@@ -6,6 +6,8 @@ import { getEnv } from '../env.js';
 
 const { Pool } = pg;
 
+const MIGRATION_LOCK_ID = 782341237;
+
 export async function runMigrations(databaseUrl?: string): Promise<void> {
   const url = databaseUrl ?? process.env.DATABASE_URL ?? getEnv().DATABASE_URL;
   const here = dirname(fileURLToPath(import.meta.url));
@@ -18,14 +20,19 @@ export async function runMigrations(databaseUrl?: string): Promise<void> {
     )`);
     const files = (await readdir(migrationsDir)).filter((f) => f.endsWith('.sql')).sort();
     for (const file of files) {
-      const existing = await pool.query('select 1 from "__nimue_migrations" where name = $1', [
-        file,
-      ]);
-      if (existing.rowCount && existing.rowCount > 0) continue;
-      const sql = await readFile(join(migrationsDir, file), 'utf8');
       const client = await pool.connect();
       try {
         await client.query('begin');
+        // Serialise concurrent migration runners (e.g. parallel test workers).
+        await client.query('select pg_advisory_xact_lock($1)', [MIGRATION_LOCK_ID]);
+        const existing = await client.query('select 1 from "__nimue_migrations" where name = $1', [
+          file,
+        ]);
+        if (existing.rowCount && existing.rowCount > 0) {
+          await client.query('commit');
+          continue;
+        }
+        const sql = await readFile(join(migrationsDir, file), 'utf8');
         await client.query(sql);
         await client.query('insert into "__nimue_migrations" (name) values ($1)', [file]);
         await client.query('commit');

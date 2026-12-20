@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.yermie.nimue.BuildConfig
 import com.yermie.nimue.data.NimueJson
 import com.yermie.nimue.data.UserSettingsDto
 import kotlinx.serialization.encodeToString
@@ -56,6 +57,10 @@ class SessionStore(context: Context) {
         get() = prefs.getString(KEY_ALARM_IDS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_ALARM_IDS, value).apply()
 
+    var updateRepo: String
+        get() = prefs.getString(KEY_UPDATE_REPO, BuildConfig.UPDATE_REPO) ?: BuildConfig.UPDATE_REPO
+        set(value) = prefs.edit().putString(KEY_UPDATE_REPO, value).apply()
+
     fun isLoggedIn(): Boolean = !token.isNullOrBlank() && !serverUrl.isNullOrBlank()
 
     fun settings(): UserSettingsDto {
@@ -97,5 +102,6 @@ class SessionStore(context: Context) {
         private const val KEY_SETTINGS = "settings_json"
         private const val KEY_HAS_AI_KEY = "has_ai_key"
         private const val KEY_ALARM_IDS = "scheduled_alarm_ids"
+        private const val KEY_UPDATE_REPO = "update_repo"
     }
 }

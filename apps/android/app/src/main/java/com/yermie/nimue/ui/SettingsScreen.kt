@@ -8,13 +8,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,12 +29,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.yermie.nimue.BuildConfig
 import com.yermie.nimue.data.MemoryDto
 import com.yermie.nimue.data.SettingsPatchBody
 import com.yermie.nimue.data.SystemEventDto
 import com.yermie.nimue.data.UsageResponse
 import com.yermie.nimue.data.UserSettingsDto
 import com.yermie.nimue.data.repo.NimueRepository
+import com.yermie.nimue.update.UpdateInfo
+import com.yermie.nimue.update.UpdateManager
 import kotlinx.coroutines.launch
 
 @Composable
@@ -57,6 +65,13 @@ fun SettingsScreen(
     var password by remember { mutableStateOf("") }
     var dangerBusy by remember { mutableStateOf(false) }
     var dangerMsg by remember { mutableStateOf<String?>(null) }
+    var newCategoryName by remember { mutableStateOf("") }
+    val categories by repo.observeCategories().collectAsState(initial = emptyList())
+    var updateRepo by remember { mutableStateOf(repo.store.updateRepo) }
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateBusy by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var updateProgress by remember { mutableStateOf(0) }
 
     suspend fun loadAll() {
         runCatching {
@@ -89,6 +104,93 @@ fun SettingsScreen(
                     }
                 }) { Text("Sign out") }
             }
+        }
+
+        SectionCard(title = "App version & updates") {
+            Text(
+                "Current version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedTextField(
+                value = updateRepo,
+                onValueChange = {
+                    updateRepo = it
+                    repo.store.updateRepo = it
+                },
+                label = { Text("GitHub repo for APK releases (owner/name)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !updateBusy && updateRepo.isNotBlank(),
+                    onClick = {
+                        updateBusy = true
+                        updateStatus = null
+                        updateInfo = null
+                        updateProgress = 0
+                        scope.launch {
+                            try {
+                                val info = UpdateManager.checkForUpdate(updateRepo)
+                                updateInfo = info
+                                updateStatus = if (info == null) {
+                                    "You're on the latest version."
+                                } else {
+                                    "Version ${info.version} is available."
+                                }
+                            } catch (err: Exception) {
+                                updateStatus = err.message ?: "Could not check for updates"
+                            } finally {
+                                updateBusy = false
+                            }
+                        }
+                    },
+                ) { Text("Check for updates") }
+                val info = updateInfo
+                if (info != null) {
+                    Button(
+                        enabled = !updateBusy,
+                        onClick = {
+                            updateBusy = true
+                            updateProgress = 0
+                            updateStatus = "Downloading ${info.version}…"
+                            scope.launch {
+                                try {
+                                    val file = UpdateManager.downloadApk(
+                                        context = context,
+                                        url = info.downloadUrl,
+                                        version = info.version,
+                                    ) { progress -> updateProgress = progress }
+                                    updateStatus = "Opening installer…"
+                                    UpdateManager.installApk(context, file)
+                                } catch (err: Exception) {
+                                    updateStatus = err.message ?: "Update download failed"
+                                } finally {
+                                    updateBusy = false
+                                }
+                            }
+                        },
+                    ) { Text("Download & install") }
+                }
+            }
+            if (updateBusy && updateProgress in 1..99) {
+                Text("Downloading… $updateProgress%", style = MaterialTheme.typography.bodySmall)
+            }
+            if (!updateStatus.isNullOrBlank()) {
+                Text(updateStatus!!, style = MaterialTheme.typography.bodySmall)
+            }
+            if (!updateInfo?.notes.isNullOrBlank()) {
+                Text(
+                    updateInfo!!.notes.take(400),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                "Android asks you to allow installing updates from Nimue the first time. Updates must be signed with the same release key as the installed app.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         SectionCard(title = "OpenRouter") {
@@ -253,6 +355,66 @@ fun SettingsScreen(
                     }
                 },
             ) { Text(if (savingSettings) "Saving…" else "Save settings") }
+        }
+
+        SectionCard(title = "Categories") {
+            Text(
+                "Nimue files captured tasks into these categories (or leaves them uncategorized).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            categories.forEach { category ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "● ${category.name}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = {
+                        scope.launch {
+                            try {
+                                repo.deleteCategory(category.id)
+                                onMessage("Category deleted.")
+                            } catch (err: Exception) {
+                                onMessage(err.message ?: "Could not delete category")
+                            }
+                        }
+                    }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete category")
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = newCategoryName,
+                    onValueChange = { newCategoryName = it },
+                    placeholder = { Text("New category name") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    enabled = newCategoryName.isNotBlank(),
+                    onClick = {
+                        val name = newCategoryName.trim()
+                        newCategoryName = ""
+                        scope.launch {
+                            try {
+                                repo.addCategory(name)
+                                onMessage("Category added.")
+                            } catch (err: Exception) {
+                                onMessage(err.message ?: "Could not add category")
+                            }
+                        }
+                    },
+                ) { Text("Add") }
+            }
         }
 
         SectionCard(title = "Usage & memory") {

@@ -1,8 +1,11 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
+import { sql } from 'drizzle-orm';
 import { ZodError } from 'zod';
 import { getEnv } from './env.js';
+import { getDb } from './db/client.js';
 import { AppError } from './lib/errors.js';
 import { authRoutes } from './routes/auth.js';
 import { settingsRoutes } from './routes/settings.js';
@@ -25,6 +28,11 @@ export async function buildApp(): Promise<FastifyInstance> {
     credentials: true,
   });
   await app.register(cookie);
+  await app.register(rateLimit, {
+    global: true,
+    max: 600,
+    timeWindow: '1 minute',
+  });
 
   app.setErrorHandler((err, request, reply) => {
     if (err instanceof AppError) {
@@ -66,6 +74,19 @@ export async function buildApp(): Promise<FastifyInstance> {
     service: 'nimue-api',
     time: new Date().toISOString(),
   }));
+
+  app.get('/api/ready', async (request, reply) => {
+    try {
+      await getDb().execute(sql`select 1`);
+      return { ok: true, service: 'nimue-api', time: new Date().toISOString() };
+    } catch (err) {
+      request.log.error({ err }, 'readiness check failed');
+      return reply.status(503).send({
+        ok: false,
+        error: { code: 'db_unavailable', message: 'Database is not reachable' },
+      });
+    }
+  });
 
   await app.register(authRoutes, { prefix: '/api' });
   await app.register(settingsRoutes, { prefix: '/api' });

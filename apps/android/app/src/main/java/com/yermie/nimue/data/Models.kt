@@ -139,6 +139,9 @@ data class CategoryDto(
 data class CategoriesResponse(val categories: List<CategoryDto> = emptyList())
 
 @Serializable
+data class CategoryResponse(val category: CategoryDto)
+
+@Serializable
 data class CategoryCreateBody(
     val name: String,
     val color: String = "#7c9cff",

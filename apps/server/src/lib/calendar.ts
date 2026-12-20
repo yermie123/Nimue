@@ -94,6 +94,8 @@ export async function updateEventRecord(
   if (patch.reminderSpec !== undefined) {
     values.reminderSpec = patch.reminderSpec;
     values.reminderMessage = null;
+  } else if (patch.title !== undefined || patch.startsAt !== undefined) {
+    values.reminderMessage = null;
   }
   const [event] = await getDb()
     .update(events)

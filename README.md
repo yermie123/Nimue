@@ -144,6 +144,49 @@ docker compose run --rm server node dist/db/migrate.js
   public domain. Set `WEB_ORIGIN` to that HTTPS origin. Do not expose Postgres publicly; use the
   existing external Postgres instance.
 
+## Production deployment checklist
+
+Before going live, check the following:
+
+1. **`.env`**
+   - `APP_SECRET` is a long random value and is backed up somewhere safe. Rotating/losing it makes
+     stored per-user OpenRouter keys undecryptable (users would have to re-enter them).
+   - `WEB_ORIGIN` (and `OPENROUTER_HTTP_REFERER`) point at the public HTTPS origin with **no
+     trailing slash** (e.g. `https://nimue.example.com`).
+   - `DATABASE_URL` points at the production Postgres database (add `?sslmode=require` if the
+     database requires TLS). Do not reuse `TEST_DATABASE_URL`.
+   - `SIGNUP_ALLOWLIST` contains the emails allowed to register, or is intentionally empty for open
+     signup. The first user must be on the allowlist if it is non-empty.
+   - `NODE_ENV=production` (compose sets this) so cookies are `Secure` and the weak-secret guard is
+     active.
+2. **Migrations**: run `docker compose run --rm server node dist/db/migrate.js` (or
+   `pnpm --filter @nimue/server db:migrate`) against the production database before starting the
+   new server version. Migration runners are concurrency-safe via an advisory lock.
+3. **HTTPS termination**: terminate TLS at Caddy/nginx and forward to `web:8080`; forward
+   `X-Forwarded-For` and `X-Forwarded-Proto`. The server trusts the proxy (`trustProxy: true`), which
+   also makes per-IP rate limiting meaningful. Only the web container needs to be reachable from
+   the proxy; keep port 3000 internal.
+4. **Health checks**: `GET /api/health` is liveness (no DB); `GET /api/ready` checks Postgres and
+   returns `503` if it cannot connect. Use `/api/ready` for your proxy/orchestrator readiness probe.
+   Through the web container these are `https://<origin>/api/health` and `/api/ready`.
+5. **Rate limiting**: the API applies a global 600 req/min limit per IP and stricter limits on
+   register/login/verify-password (10–20/min). If you put another proxy in front, preserve the
+   client IP in `X-Forwarded-For`.
+6. **OpenRouter**: each user adds their own key in Settings (encrypted at rest). Verify the default
+   model IDs still exist for your account or pick alternatives in Settings. Check
+   `Settings → Usage & memory` after your first capture/review to confirm usage is being recorded.
+7. **First-run smoke test** on the public URL: register → log in → add a task via capture → confirm
+   the assistant responds → run a spoken review → create a calendar event → verify reminders/widget
+   on a real Android device → check Settings → Usage & memory.
+8. **Backups**: schedule `pg_dump` for the Postgres database and keep `APP_SECRET` in the same
+   secret backup. Conversation history is permanent by design, so database backups are the main
+   safety net.
+9. **Android signing consistency**: install the release-signed APK (not the debug APK) on devices
+   that should receive in-app updates. Android only allows an update whose signing certificate
+   matches the installed app; switching from debug to release requires one uninstall/reinstall.
+10. **Do not commit `.env`, keystores, or secrets.** `.env` and `*.keystore` are gitignored; the
+    release keystore belongs in GitHub Actions secrets (see below).
+
 ## Feature overview
 
 ### Tasks
@@ -158,8 +201,8 @@ docker compose run --rm server node dist/db/migrate.js
 - **Edit history**: every create/edit/complete/delete is an append-only `task_events` row with
   actor (`user` / `ai` / `system`) and before/after values. The AI context includes edits made
   since its last interaction so it can ask about them.
-- **Categories** are per-user, seeded with Personal, Work, Home, Health, Errands, and fully
-  editable from the web API/UI.
+- **Categories** are per-user, seeded with Personal, Work, Home, Health, Errands, and can be added
+  or deleted in Settings on both the web app and Android (backend API also available).
 
 ### Capture & Clarify
 
@@ -239,6 +282,54 @@ Create `apps/android/local.properties` with `sdk.dir=/path/to/Android/Sdk` (or s
 `ANDROID_HOME`). The project was compiled with AGP 8.10.0, Kotlin 2.1.21, Gradle 8.11.1, Compose BOM
 2025.05.00.
 
+#### Self-updating APK
+
+The app checks GitHub Releases for a newer version (`Settings → App version & updates`, and a
+gentle check on launch) and can download and hand the APK to Android's package installer. The repo
+is configurable in Settings (default `yermie123/Nimue`) or at build time with
+`-PnimueUpdateRepo=owner/repo`. Android always shows the system installer confirmation — silent
+self-update is not possible for a normal APK without device-owner privileges — and the first
+install from Nimue asks you to allow "install unknown apps" for Nimue. Updates **must be signed with
+the same key** as the installed app, so use the release-signed APK (not debug) for devices that
+should self-update.
+
+GitHub Actions workflow `.github/workflows/android-release.yml` builds and publishes the release:
+
+1. Create a release keystore **once** and keep it out of git:
+   ```bash
+   keytool -genkeypair -v -keystore nimue-release.keystore \
+     -alias nimue -keyalg RSA -keysize 2048 -validity 10000
+   base64 -w0 nimue-release.keystore > nimue-release.keystore.b64
+   ```
+2. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**:
+   - `ANDROID_KEYSTORE_BASE64` — contents of `nimue-release.keystore.b64`
+   - `ANDROID_KEYSTORE_PASSWORD` — the keystore password
+   - `ANDROID_KEY_ALIAS` — `nimue` (or your alias)
+   - `ANDROID_KEY_PASSWORD` — the key password
+3. Publish a version by pushing a tag:
+   ```bash
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+   The workflow builds a signed release APK (version name taken from the tag, version code from
+   the run number), uploads it as an artifact, and creates a GitHub Release with
+   `nimue-0.2.0.apk` attached. The running app compares the latest release tag against its
+   installed version name.
+4. For local signed release builds, export the same variables and point Gradle at the keystore:
+   ```bash
+   export NIMUE_KEYSTORE_PATH=/path/to/nimue-release.keystore
+   export NIMUE_KEYSTORE_PASSWORD=...
+   export NIMUE_KEY_ALIAS=nimue
+   export NIMUE_KEY_PASSWORD=...
+   cd apps/android
+   ./gradlew :app:assembleRelease -PnimueVersionName=0.2.0 -PnimueVersionCode=2
+   ```
+   Without those variables, `assembleRelease` falls back to debug signing (fine for local testing,
+   not for updates).
+
+Existing installs built with the debug key cannot be updated by release-signed APKs; uninstall
+once and install the release APK before relying on self-updates.
+
 ## API summary
 
 All routes are prefixed with `/api`. Web uses the `nimue_session` httpOnly cookie; Android uses
@@ -265,7 +356,7 @@ All routes are prefixed with `/api`. Web uses the `nimue_session` httpOnly cooki
   `GET /system-events`.
 - **Danger zone** (password re-entry required): `POST /danger/condense`,
   `POST /danger/clear-history`.
-- **Health**: `GET /health`.
+- **Health**: `GET /health` (liveness) and `GET /ready` (checks Postgres connectivity).
 
 ## Data model (Postgres)
 

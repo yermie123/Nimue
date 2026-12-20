@@ -159,6 +159,7 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
       .where(
         and(
           eq(categories.userId, user.id),
+          isNull(categories.deletedAt),
           eq(sql`lower(${categories.name})`, body.name.toLowerCase()),
         ),
       )

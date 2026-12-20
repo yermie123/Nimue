@@ -39,37 +39,45 @@ const registerBodySchema = registerSchema.extend({
 });
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
-  app.post('/auth/register', async (request, reply) => {
-    const body = registerBodySchema.parse(request.body);
-    const user = await registerUser(body.email, body.password, body.timezone);
-    if (body.client === 'android') {
-      const device = await createDeviceToken(user.id, body.deviceName ?? 'Android device');
-      return reply.send({
-        user: publicUser(user),
-        deviceToken: device.token,
-        deviceTokenExpiresAt: device.expiresAt.toISOString(),
-      });
-    }
-    const session = await createSession(user.id, request.headers['user-agent']);
-    setSessionCookie(reply, session.token, session.expiresAt);
-    return reply.send({ user: publicUser(user) });
-  });
+  app.post(
+    '/auth/register',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const body = registerBodySchema.parse(request.body);
+      const user = await registerUser(body.email, body.password, body.timezone);
+      if (body.client === 'android') {
+        const device = await createDeviceToken(user.id, body.deviceName ?? 'Android device');
+        return reply.send({
+          user: publicUser(user),
+          deviceToken: device.token,
+          deviceTokenExpiresAt: device.expiresAt.toISOString(),
+        });
+      }
+      const session = await createSession(user.id, request.headers['user-agent']);
+      setSessionCookie(reply, session.token, session.expiresAt);
+      return reply.send({ user: publicUser(user) });
+    },
+  );
 
-  app.post('/auth/login', async (request, reply) => {
-    const body = loginSchema.parse(request.body);
-    const user = await verifyUserCredentials(body.email, body.password);
-    if (body.client === 'android') {
-      const device = await createDeviceToken(user.id, body.deviceName ?? 'Android device');
-      return reply.send({
-        user: publicUser(user),
-        deviceToken: device.token,
-        deviceTokenExpiresAt: device.expiresAt.toISOString(),
-      });
-    }
-    const session = await createSession(user.id, request.headers['user-agent']);
-    setSessionCookie(reply, session.token, session.expiresAt);
-    return reply.send({ user: publicUser(user) });
-  });
+  app.post(
+    '/auth/login',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const body = loginSchema.parse(request.body);
+      const user = await verifyUserCredentials(body.email, body.password);
+      if (body.client === 'android') {
+        const device = await createDeviceToken(user.id, body.deviceName ?? 'Android device');
+        return reply.send({
+          user: publicUser(user),
+          deviceToken: device.token,
+          deviceTokenExpiresAt: device.expiresAt.toISOString(),
+        });
+      }
+      const session = await createSession(user.id, request.headers['user-agent']);
+      setSessionCookie(reply, session.token, session.expiresAt);
+      return reply.send({ user: publicUser(user) });
+    },
+  );
 
   app.post('/auth/logout', async (request, reply) => {
     const cookie = request.cookies[SESSION_COOKIE];
@@ -90,12 +98,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return { user: publicUser(user) };
   });
 
-  app.post('/auth/verify-password', async (request) => {
-    const user = await requireUser(request);
-    const body = z.object({ password: z.string().min(1).max(200) }).parse(request.body);
-    await requireReauth(user, body.password);
-    return { ok: true };
-  });
+  app.post(
+    '/auth/verify-password',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (request) => {
+      const user = await requireUser(request);
+      const body = z.object({ password: z.string().min(1).max(200) }).parse(request.body);
+      await requireReauth(user, body.password);
+      return { ok: true };
+    },
+  );
 
   app.get('/auth/devices', async (request) => {
     const user = await requireUser(request);

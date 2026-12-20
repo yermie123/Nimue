@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -119,7 +120,9 @@ export const categories = pgTable(
   },
   (t) => [
     index('categories_user_idx').on(t.userId),
-    uniqueIndex('categories_user_name_idx').on(t.userId, t.name),
+    uniqueIndex('categories_user_name_idx')
+      .on(t.userId, t.name)
+      .where(sql`${t.deletedAt} IS NULL`),
   ],
 );
 

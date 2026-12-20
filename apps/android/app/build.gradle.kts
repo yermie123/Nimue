@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val nimueVersionName = (project.findProperty("nimueVersionName") as String?) ?: "0.1.0"
+val nimueVersionCode = ((project.findProperty("nimueVersionCode") as String?) ?: "1").toInt()
+val nimueUpdateRepo = (project.findProperty("nimueUpdateRepo") as String?) ?: "yermie123/Nimue"
+val keystorePath = System.getenv("NIMUE_KEYSTORE_PATH")
+    ?: (project.findProperty("nimueKeystorePath") as String?)
+
 android {
     namespace = "com.yermie.nimue"
     compileSdk = 36
@@ -14,14 +20,27 @@ android {
         applicationId = "com.yermie.nimue"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = nimueVersionCode
+        versionName = nimueVersionName
+        buildConfigField("String", "UPDATE_REPO", "\"$nimueUpdateRepo\"")
+    }
+
+    signingConfigs {
+        if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("NIMUE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NIMUE_KEY_ALIAS")
+                keyPassword = System.getenv("NIMUE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -34,6 +53,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"

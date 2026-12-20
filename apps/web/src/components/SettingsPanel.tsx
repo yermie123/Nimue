@@ -1,5 +1,5 @@
 import { createEffect, createSignal, For, onMount, Show } from 'solid-js';
-import { SUGGESTED_CHAT_MODELS, SUGGESTED_TTS_VOICES } from '@nimue/shared';
+import { SUGGESTED_CHAT_MODELS, SUGGESTED_TTS_VOICES, type CategoryDto } from '@nimue/shared';
 import { api, errorMessage } from '../lib/api';
 import type { PublicUser } from './AppShell';
 
@@ -95,6 +95,11 @@ export default function SettingsPanel(props: Props) {
   const [dangerBusy, setDangerBusy] = createSignal(false);
   const [dangerMsg, setDangerMsg] = createSignal<string | null>(null);
 
+  const [categories, setCategories] = createSignal<CategoryDto[]>([]);
+  const [newCatName, setNewCatName] = createSignal('');
+  const [newCatColor, setNewCatColor] = createSignal('#8b9dff');
+  const [catBusy, setCatBusy] = createSignal(false);
+
   function applySettings(s: SettingsDto) {
     setSettings(s);
     setReminderText((s.defaultReminderOffsets ?? []).join(', '));
@@ -135,7 +140,7 @@ export default function SettingsPanel(props: Props) {
 
   async function loadUsageMemory() {
     try {
-      const [u, m, se] = await Promise.all([
+      const [u, m, se, cats] = await Promise.all([
         api<{ summary: UsageSummary; recent: UsageRow[] }>(`/usage?days=${usageDays()}`),
         api<{ memories: MemoryRow[] }>('/memories'),
         api<{
@@ -146,11 +151,43 @@ export default function SettingsPanel(props: Props) {
             createdAt: string;
           }>;
         }>('/system-events'),
+        api<{ categories: CategoryDto[] }>('/categories'),
       ]);
       setUsage(u.summary);
       setUsageRows(u.recent);
       setMemories(m.memories);
       setSystemEvents(se.events);
+      setCategories(cats.categories);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function addCategory(e: Event) {
+    e.preventDefault();
+    const name = newCatName().trim();
+    if (!name || catBusy()) return;
+    setCatBusy(true);
+    setError(null);
+    try {
+      await api('/categories', {
+        method: 'POST',
+        body: { name, color: newCatColor() },
+      });
+      setNewCatName('');
+      await loadUsageMemory();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setCatBusy(false);
+    }
+  }
+
+  async function deleteCategory(cat: CategoryDto) {
+    if (!window.confirm(`Delete category "${cat.name}"? Tasks in it become uncategorized.`)) return;
+    try {
+      await api(`/categories/${cat.id}`, { method: 'DELETE' });
+      await loadUsageMemory();
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -617,6 +654,64 @@ export default function SettingsPanel(props: Props) {
             </form>
           )}
         </Show>
+      </div>
+
+      <div class="panel">
+        <div class="panel__header">
+          <h2 class="panel__title">Categories</h2>
+        </div>
+        <p class="muted small">
+          Nimue files captured tasks into these categories (or leaves them uncategorized). Default
+          categories can be renamed in the app; deleted categories release their tasks.
+        </p>
+        <div class="row" style={{ 'margin-bottom': '0.8rem' }}>
+          <For each={categories()}>
+            {(cat) => (
+              <span class="badge">
+                <span class="dot" style={{ background: cat.color }} />
+                {cat.name}
+                <button
+                  class="icon-btn icon-btn--danger"
+                  title="Delete category"
+                  style={{ width: '20px', height: '20px', 'font-size': '0.7rem' }}
+                  onClick={() => void deleteCategory(cat)}
+                >
+                  ✕
+                </button>
+              </span>
+            )}
+          </For>
+        </div>
+        <form class="row" onSubmit={addCategory}>
+          <input
+            class="input"
+            style={{ flex: '1', 'min-width': '180px' }}
+            placeholder="New category name"
+            value={newCatName()}
+            onInput={(e) => setNewCatName(e.currentTarget.value)}
+          />
+          <input
+            type="color"
+            value={newCatColor()}
+            onInput={(e) => setNewCatColor(e.currentTarget.value)}
+            style={{
+              width: '44px',
+              height: '38px',
+              padding: '2px',
+              'border-radius': '9px',
+              border: '1px solid var(--border)',
+              background: 'transparent',
+            }}
+            title="Category colour"
+          />
+          <button
+            class="button button--primary"
+            type="submit"
+            disabled={catBusy() || !newCatName().trim()}
+          >
+            Add category
+          </button>
+        </form>
       </div>
 
       <div class="panel">

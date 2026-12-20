@@ -141,9 +141,19 @@ export async function updateTaskRecord(
   if (patch.allDay !== undefined) values.allDay = patch.allDay;
   if (patch.recurrenceRule !== undefined) values.recurrenceRule = patch.recurrenceRule;
   if (patch.recurrenceTimezone !== undefined) values.recurrenceTimezone = patch.recurrenceTimezone;
-  if (patch.reminderSpec !== undefined) values.reminderSpec = patch.reminderSpec;
+  if (patch.reminderSpec !== undefined) {
+    values.reminderSpec = patch.reminderSpec;
+    values.reminderMessage = null;
+  }
   if (patch.highlighted !== undefined) values.highlighted = patch.highlighted;
   if (patch.source !== undefined) values.source = patch.source;
+  if (
+    patch.title !== undefined ||
+    patch.dueAt !== undefined ||
+    patch.scheduledStart !== undefined
+  ) {
+    if (patch.reminderSpec === undefined) values.reminderMessage = null;
+  }
   if (patch.status !== undefined) {
     values.status = patch.status;
     if (patch.status === 'done') values.completedAt = new Date();

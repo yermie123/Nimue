@@ -401,6 +401,19 @@ class NimueRepository private constructor(context: Context) {
         afterLocalChange()
     }
 
+    // ---- Categories --------------------------------------------------------
+
+    suspend fun addCategory(name: String, color: String = "#8b9dff") {
+        val res = api.createCategory(name, color)
+        categoryDao.upsert(res.category.toEntity())
+    }
+
+    suspend fun deleteCategory(id: String) {
+        api.deleteCategory(id)
+        categoryDao.deleteHard(id)
+        afterLocalChange()
+    }
+
     // ---- Events ------------------------------------------------------------
 
     suspend fun createEvent(body: CreateEventBody): EventResponse {

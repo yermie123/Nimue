@@ -7,6 +7,8 @@ import com.yermie.nimue.data.ApiException
 import com.yermie.nimue.data.AuthMeResponse
 import com.yermie.nimue.data.CaptureRequest
 import com.yermie.nimue.data.CaptureResponse
+import com.yermie.nimue.data.CategoryCreateBody
+import com.yermie.nimue.data.CategoryResponse
 import com.yermie.nimue.data.ChatRequest
 import com.yermie.nimue.data.ChatResponse
 import com.yermie.nimue.data.ClarificationResponse
@@ -233,6 +235,15 @@ class NimueApi(private val store: SessionStore) {
 
     suspend fun deleteTask(id: String) {
         request<JsonElement>(HttpMethod.Delete, "/tasks/$id")
+    }
+
+    // ---- Categories --------------------------------------------------------
+
+    suspend fun createCategory(name: String, color: String): CategoryResponse =
+        request(HttpMethod.Post, "/categories", encode(CategoryCreateBody(name = name, color = color)))
+
+    suspend fun deleteCategory(id: String) {
+        request<JsonElement>(HttpMethod.Delete, "/categories/$id")
     }
 
     // ---- Events ------------------------------------------------------------
