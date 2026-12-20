@@ -33,11 +33,37 @@ jobs:
       - name: Validate signing secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 is required so every APK is signed with the same release key (required for self-updates)."
+          missing=0
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is missing. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD under Settings -> Secrets and variables -> Actions."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Compute version
+        id: version
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.1.0"
+          fi
+          CORE="${VERSION%%-*}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$CORE"
+          if ! [[ "${MAJOR:-}" =~ ^[0-9]+$ && "${MINOR:-0}" =~ ^[0-9]+$ && "${PATCH:-0}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Version must look like vMAJOR.MINOR.PATCH (for example v0.2.0); got '${GITHUB_REF_NAME}'."
             exit 1
           fi
+          VERSION_CODE=$((10#${MAJOR} * 10000 + 10#${MINOR:-0} * 100 + 10#${PATCH:-0}))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Building version $VERSION (versionCode $VERSION_CODE)"
 
       - name: Decode release keystore
         env:
@@ -51,25 +77,27 @@ jobs:
           NIMUE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           NIMUE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          if [ "${{ github.ref_type }}" != "tag" ]; then
-            VERSION="0.1.0"
-          fi
           cd apps/android
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon \
-            -PnimueVersionName="$VERSION" \
-            -PnimueVersionCode=${{ github.run_number }}
+            -PnimueVersionName="${{ steps.version.outputs.version }}" \
+            -PnimueVersionCode=${{ steps.version.outputs.version_code }}
 
-      - name: Rename APK
+      - name: Verify release signature
         run: |
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="0.1.0"
+          APK="apps/android/app/build/outputs/apk/release/app-release.apk"
+          CERTS="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK")"
+          echo "$CERTS"
+          if echo "$CERTS" | grep -q "CN=Android Debug"; then
+            echo "::error::APK was signed with the Android debug key. Check the ANDROID_KEYSTORE_* secrets."
+            exit 1
           fi
+
+      - name: Prepare APK asset
+        run: |
           mkdir -p release
-          cp apps/android/app/build/outputs/apk/release/app-release.apk "release/nimue-${VERSION}.apk"
+          cp apps/android/app/build/outputs/apk/release/app-release.apk \
+            "release/nimue-${{ steps.version.outputs.version }}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -83,3 +111,5 @@ jobs:
         with:
           files: release/*.apk
           generate_release_notes: true
+          draft: false
+          prerelease: false

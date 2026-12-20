@@ -265,8 +265,9 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
    git tag v0.2.0
    git push origin v0.2.0
    ```
-   The workflow builds a release-signed APK with version name from the tag and version code from
-   the run number, attaches `nimue-0.2.0.apk` to the GitHub Release, and updates "latest".
+   The workflow builds a release-signed APK with version name from the tag and a version code
+   derived from the version (`v0.2.0` → `200`), attaches `nimue-0.2.0.apk` to the GitHub Release,
+   and updates "latest".
 2. On the phone: Settings → **App version & updates** → **Check for updates** → **Download &
    install** (the app also checks on launch and notifies you if a newer version exists). Android
    shows the installer confirmation; the APK must be signed with the same release key as the
@@ -405,10 +406,12 @@ GitHub Actions workflow `.github/workflows/android-release.yml` builds and publi
    git tag v0.2.0
    git push origin v0.2.0
    ```
-   The workflow builds a signed release APK (version name taken from the tag, version code from
-   the run number), uploads it as an artifact, and creates a GitHub Release with
+   The workflow builds a signed release APK (version name taken from the tag, version code
+   derived from the version as `major*10000 + minor*100 + patch`, so `v0.2.0` is `200`), verifies
+   it is not debug-signed, uploads it as an artifact, and creates a GitHub Release with
    `nimue-0.2.0.apk` attached. The running app compares the latest release tag against its
-   installed version name.
+   installed version name. `workflow_dispatch` only builds an artifact for testing; releases are
+   created by tag pushes.
 4. For local signed release builds, export the same variables and point Gradle at the keystore:
    ```bash
    export NIMUE_KEYSTORE_PATH=/path/to/nimue-release.keystore
@@ -416,10 +419,11 @@ GitHub Actions workflow `.github/workflows/android-release.yml` builds and publi
    export NIMUE_KEY_ALIAS=nimue
    export NIMUE_KEY_PASSWORD=...
    cd apps/android
-   ./gradlew :app:assembleRelease -PnimueVersionName=0.2.0 -PnimueVersionCode=2
+   ./gradlew :app:assembleRelease -PnimueVersionName=0.2.0 -PnimueVersionCode=200
    ```
    Without those variables, `assembleRelease` falls back to debug signing (fine for local testing,
-   not for updates).
+   not for updates). If you mix manual and CI builds, keep the version code higher than the last
+   installed build; CI uses `major*10000 + minor*100 + patch`.
 
 Existing installs built with the debug key cannot be updated by release-signed APKs; uninstall
 once and install the release APK before relying on self-updates.
