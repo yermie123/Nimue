@@ -1,16 +1,28 @@
-# Local
-.DS_Store
-*.local
-*.log*
+# Dependencies
+node_modules/
+.pnpm-store/
 
-# Dist
-node_modules
+# Build output
 dist/
-
-# IDE
-.vscode/*
-!.vscode/extensions.json
-.idea
-
-# TypeScript
+build/
+.astro/
 *.tsbuildinfo
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Android / Gradle
+apps/android/.gradle/
+apps/android/local.properties
+apps/android/**/build/
+apps/android/.idea/
+apps/android/*.iml
+*.keystore
+*.jks
+
+# Logs / OS
+*.log
+.DS_Store
+coverage/

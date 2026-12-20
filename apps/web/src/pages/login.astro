@@ -1,0 +1,10 @@
+---
+import Layout from '../layouts/Layout.astro';
+import AuthPanel from '../components/AuthPanel.tsx';
+---
+
+<Layout title="Sign in — Nimue">
+  <main class="auth-page">
+    <AuthPanel client:only="solid" mode="login" />
+  </main>
+</Layout>

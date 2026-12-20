@@ -1,0 +1,362 @@
+package com.yermie.nimue.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.yermie.nimue.data.MemoryDto
+import com.yermie.nimue.data.SettingsPatchBody
+import com.yermie.nimue.data.SystemEventDto
+import com.yermie.nimue.data.UsageResponse
+import com.yermie.nimue.data.UserSettingsDto
+import com.yermie.nimue.data.repo.NimueRepository
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(
+    syncTick: Int,
+    onMessage: (String) -> Unit,
+    onSignedOut: () -> Unit,
+    onSyncRequested: () -> Unit,
+) {
+    val context = LocalContext.current
+    val repo = remember { NimueRepository.getInstance(context) }
+    val scope = rememberCoroutineScope()
+
+    var settings by remember { mutableStateOf(repo.store.settings()) }
+    var hasKey by remember { mutableStateOf(repo.hasOpenRouterKey()) }
+    var keyHint by remember { mutableStateOf<String?>(null) }
+    var keyInput by remember { mutableStateOf("") }
+    var verifying by remember { mutableStateOf(false) }
+    var verifyMsg by remember { mutableStateOf<String?>(null) }
+    var savingKey by remember { mutableStateOf(false) }
+    var savingSettings by remember { mutableStateOf(false) }
+    var usage by remember { mutableStateOf<UsageResponse?>(null) }
+    var memories by remember { mutableStateOf<List<MemoryDto>>(emptyList()) }
+    var systemEvents by remember { mutableStateOf<List<SystemEventDto>>(emptyList()) }
+    var password by remember { mutableStateOf("") }
+    var dangerBusy by remember { mutableStateOf(false) }
+    var dangerMsg by remember { mutableStateOf<String?>(null) }
+
+    suspend fun loadAll() {
+        runCatching {
+            val res = repo.refreshSettings()
+            settings = res.settings
+            hasKey = res.hasOpenRouterKey
+            keyHint = res.openRouterKeyHint
+        }
+        runCatching { repo.usage(30) }.getOrNull()?.let { usage = it }
+        runCatching { repo.memories() }.getOrNull()?.let { memories = it.memories }
+        runCatching { repo.systemEvents() }.getOrNull()?.let { systemEvents = it.events }
+    }
+
+    LaunchedEffect(Unit) { loadAll() }
+    LaunchedEffect(syncTick) { loadAll() }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SectionCard(title = "Account") {
+            Text("Server: ${repo.store.serverUrl ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Text("Signed in as: ${repo.store.userEmail ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onSyncRequested() }) { Text("Reload / sync now") }
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        runCatching { repo.logout() }
+                        onSignedOut()
+                    }
+                }) { Text("Sign out") }
+            }
+        }
+
+        SectionCard(title = "OpenRouter") {
+            Text(
+                if (hasKey) "Key configured ${keyHint ?: ""}" else "No key configured — nothing AI-related works yet.",
+                color = if (hasKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedTextField(
+                value = keyInput,
+                onValueChange = { keyInput = it },
+                label = { Text("OpenRouter API key") },
+                placeholder = { Text("sk-or-v1-…") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = keyInput.isNotBlank() && !savingKey,
+                    onClick = {
+                        savingKey = true
+                        scope.launch {
+                            try {
+                                repo.putKey(keyInput.trim())
+                                keyInput = ""
+                                runCatching { repo.refreshSettings() }.getOrNull()?.let {
+                                    settings = it.settings
+                                    hasKey = it.hasOpenRouterKey
+                                    keyHint = it.openRouterKeyHint
+                                }
+                                onMessage("OpenRouter key saved.")
+                            } catch (err: Exception) {
+                                onMessage(err.message ?: "Could not save key")
+                            } finally {
+                                savingKey = false
+                            }
+                        }
+                    },
+                ) { Text("Save key") }
+                OutlinedButton(
+                    enabled = hasKey && !verifying,
+                    onClick = {
+                        verifying = true
+                        scope.launch {
+                            try {
+                                val res = repo.verifyKey()
+                                verifyMsg = if (res.valid) {
+                                    "Key is valid${res.label?.let { " ($it)" } ?: ""}. Usage: $${"%.4f".format(res.usage ?: 0.0)}"
+                                } else "OpenRouter rejected this key."
+                            } catch (err: Exception) {
+                                verifyMsg = err.message ?: "Verification failed"
+                            } finally {
+                                verifying = false
+                            }
+                        }
+                    },
+                ) { Text("Verify key") }
+                OutlinedButton(
+                    enabled = hasKey && !savingKey,
+                    onClick = {
+                        savingKey = true
+                        scope.launch {
+                            try {
+                                repo.deleteKey()
+                                hasKey = false
+                                keyHint = null
+                                onMessage("Key removed.")
+                            } catch (err: Exception) {
+                                onMessage(err.message ?: "Could not remove key")
+                            } finally {
+                                savingKey = false
+                            }
+                        }
+                    },
+                ) { Text("Remove") }
+            }
+            if (verifyMsg != null) {
+                Text(verifyMsg!!, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        SectionCard(title = "Models & voice") {
+            OutlinedTextField(
+                value = settings.chatModel,
+                onValueChange = { settings = settings.copy(chatModel = it) },
+                label = { Text("Chat / capture / review model") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = settings.ttsModel,
+                onValueChange = { settings = settings.copy(ttsModel = it) },
+                label = { Text("TTS model") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = settings.ttsVoice,
+                onValueChange = { settings = settings.copy(ttsVoice = it) },
+                label = { Text("TTS voice (e.g. Leda)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = settings.ttsInstructions,
+                onValueChange = { settings = settings.copy(ttsInstructions = it) },
+                label = { Text("Voice instructions") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = settings.sttModel,
+                onValueChange = { settings = settings.copy(sttModel = it) },
+                label = { Text("Speech-to-text model") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = settings.timezone,
+                onValueChange = { settings = settings.copy(timezone = it) },
+                label = { Text("Timezone (IANA)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                "Default reminders: ${settings.defaultReminderOffsets.joinToString(", ") { "$it min before" }}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Quiet hours: ${if (settings.quietHours.enabled) "${settings.quietHours.start}–${settings.quietHours.end}" else "off"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                enabled = !savingSettings,
+                onClick = {
+                    savingSettings = true
+                    scope.launch {
+                        try {
+                            val res = repo.patchSettings(
+                                SettingsPatchBody(
+                                    chatModel = settings.chatModel,
+                                    ttsModel = settings.ttsModel,
+                                    ttsVoice = settings.ttsVoice,
+                                    ttsInstructions = settings.ttsInstructions,
+                                    sttModel = settings.sttModel,
+                                    timezone = settings.timezone,
+                                    defaultReminderOffsets = settings.defaultReminderOffsets,
+                                    quietHours = settings.quietHours,
+                                    reviewSchedule = settings.reviewSchedule,
+                                ),
+                            )
+                            settings = res.settings
+                            res.user?.let { hasKey = it.hasOpenRouterKey }
+                            onMessage("Settings saved.")
+                        } catch (err: Exception) {
+                            onMessage(err.message ?: "Could not save settings")
+                        } finally {
+                            savingSettings = false
+                        }
+                    }
+                },
+            ) { Text(if (savingSettings) "Saving…" else "Save settings") }
+        }
+
+        SectionCard(title = "Usage & memory") {
+            val u = usage
+            if (u == null) {
+                Text("Loading…", style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text(
+                    "Last ${u.summary.days} days: ${u.summary.totals.calls} AI calls · " +
+                        "${u.summary.totals.promptTokens + u.summary.totals.completionTokens} tokens · " +
+                        "${u.summary.totals.characters} TTS chars" +
+                        (u.summary.totals.costUsd?.let { " · $${"%.4f".format(it)}" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "Recent calls: ${u.recent.take(5).joinToString(", ") { "${it.kind}(${it.model ?: "-"})" }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                "Condensed memories: ${memories.size} · System events: ${systemEvents.size}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (memories.isNotEmpty()) {
+                memories.take(3).forEach { memory ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "[${memory.kind}] ${memory.content.take(120)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            Text(
+                "Condensation is visible here and in the web app under Settings → Usage & memory.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SectionCard(title = "Danger zone") {
+            Text(
+                "Conversations are kept permanently unless you condense or delete them here. Password re-entry is required.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Confirm your password") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    enabled = password.isNotBlank() && !dangerBusy,
+                    onClick = {
+                        dangerBusy = true
+                        dangerMsg = null
+                        scope.launch {
+                            try {
+                                val res = repo.dangerCondense(password)
+                                val condensed = res.results.count { it.condensed }
+                                dangerMsg = "Condensed $condensed conversation(s)."
+                                password = ""
+                                loadAll()
+                            } catch (err: Exception) {
+                                dangerMsg = err.message ?: "Condensation failed"
+                            } finally {
+                                dangerBusy = false
+                            }
+                        }
+                    },
+                ) { Text("Condense now") }
+                OutlinedButton(
+                    enabled = password.isNotBlank() && !dangerBusy,
+                    onClick = {
+                        dangerBusy = true
+                        dangerMsg = null
+                        scope.launch {
+                            try {
+                                val res = repo.dangerClearHistory(password)
+                                dangerMsg = "Deleted ${res.deletedConversations} conversations, ${res.deletedMessages} messages, ${res.deletedMemories} memories."
+                                password = ""
+                                loadAll()
+                            } catch (err: Exception) {
+                                dangerMsg = err.message ?: "Could not delete history"
+                            } finally {
+                                dangerBusy = false
+                            }
+                        }
+                    },
+                ) { Text("Delete history") }
+            }
+            if (dangerMsg != null) {
+                Text(dangerMsg!!, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}

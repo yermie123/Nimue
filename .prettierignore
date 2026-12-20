@@ -1,7 +1,7 @@
-# Lock files
-package-lock.json
+node_modules
+dist
+build
+.astro
+apps/android
 pnpm-lock.yaml
-yarn.lock
-
-# Skills lock
-skills-lock.json
+apps/server/drizzle

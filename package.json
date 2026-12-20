@@ -1,37 +1,20 @@
 {
-  "name": "Nimue",
-  "version": "1.0.0",
+  "name": "nimue",
+  "version": "0.1.0",
+  "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.15.0",
   "scripts": {
-    "build": "rsbuild build",
-    "dev": "rsbuild dev",
+    "dev:server": "pnpm --filter @nimue/server dev",
+    "dev:web": "pnpm --filter @nimue/web dev",
+    "build": "pnpm --filter @nimue/shared build && pnpm --filter @nimue/server build && pnpm --filter @nimue/web build",
+    "typecheck": "pnpm --filter @nimue/shared typecheck && pnpm --filter @nimue/server typecheck && pnpm --filter @nimue/web typecheck",
+    "test": "pnpm --filter @nimue/server test",
     "format": "prettier --write .",
-    "lint": "rslint",
-    "preview": "rsbuild preview",
-    "test": "rstest run"
-  },
-  "dependencies": {
-    "@lynx-js/react": "^0.129.3"
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "@lynx-js/preact-devtools": "^5.0.1-20260827072047-5f77e12",
-    "@lynx-js/qrcode-rsbuild-plugin": "^0.7.3",
-    "@lynx-js/react-rsbuild-plugin": "^0.22.3",
-    "@lynx-js/types": "^4.1.0",
-    "@rsbuild/core": "^2.2.9",
-    "@rsbuild/plugin-type-check": "^1.6.0",
-    "@rslint/core": "^0.9.0",
-    "@rstest/core": "^0.12.1",
-    "@testing-library/dom": "^10.4.1",
-    "@testing-library/jest-dom": "^7.0.0",
-    "@types/react": "^19.2.18",
-    "agent-lynx": "^0.14.29",
-    "jsdom": "^27.4.0",
-    "prettier": "^3.9.6",
-    "typescript": "^6.0.3"
-  },
-  "engines": {
-    "node": "^20.19.0 || >=22.12.0"
-  },
-  "private": true
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2"
+  }
 }

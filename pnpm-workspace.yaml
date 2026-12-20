@@ -1,0 +1,10 @@
+packages:
+  - apps/server
+  - apps/web
+  - packages/*
+
+allowBuilds:
+  '@parcel/watcher': true
+  argon2: true
+  esbuild: true
+  sharp: true

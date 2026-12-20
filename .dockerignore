@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+dist
+**/dist
+.astro
+apps/web/.astro
+apps/android
+.git
+.env
+.env.*
+!.env.example
+coverage
+*.log
