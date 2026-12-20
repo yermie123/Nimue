@@ -42,7 +42,7 @@ fun LoginScreen(
 
     var register by remember { mutableStateOf(false) }
     var serverUrl by remember {
-        mutableStateOf(initialServerUrl?.takeIf { it.isNotBlank() } ?: "https://")
+        mutableStateOf(initialServerUrl?.takeIf { it.isNotBlank() } ?: "")
     }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -71,6 +71,7 @@ fun LoginScreen(
             onValueChange = { serverUrl = it },
             label = { Text("Server URL") },
             placeholder = { Text("https://nimue.example.com") },
+            supportingText = { Text("Your Nimue HTTPS URL (https:// is added if omitted)") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
