@@ -34,9 +34,9 @@ const envSchema = z.object({
   DEFAULT_TTS_VOICE: z.string().default(FALLBACK_DEFAULTS.ttsVoice),
   DEFAULT_TTS_INSTRUCTIONS: z.string().default(FALLBACK_DEFAULTS.ttsInstructions),
   DEFAULT_STT_MODEL: z.string().default(FALLBACK_DEFAULTS.sttModel),
-  CONTEXT_CONDENSE_CHAR_THRESHOLD: z.coerce.number().int().positive().default(12000),
-  CONTEXT_RECENT_MESSAGES: z.coerce.number().int().positive().default(12),
-  CONTEXT_KEEP_AFTER_CONDENSE: z.coerce.number().int().positive().default(6),
+  CONTEXT_CONDENSE_CHAR_THRESHOLD: z.coerce.number().int().positive().default(120000),
+  CONTEXT_RECENT_MESSAGES: z.coerce.number().int().positive().default(40),
+  CONTEXT_KEEP_AFTER_CONDENSE: z.coerce.number().int().positive().default(20),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -71,11 +71,20 @@ current directory or repo root; Docker Compose reads it via `env_file`.
 | `DEFAULT_TTS_VOICE`                               | no          | Default voice (`Leda`)                                                                                                                   |
 | `DEFAULT_TTS_INSTRUCTIONS`                        | no          | Default delivery instructions (British accent)                                                                                           |
 | `DEFAULT_STT_MODEL`                               | no          | Default server-side transcription model                                                                                                  |
-| `CONTEXT_CONDENSE_CHAR_THRESHOLD`                 | no          | Un-condensed conversation size before old messages are summarised into memories (default `12000` chars ≈ 3000 tokens)                    |
-| `CONTEXT_RECENT_MESSAGES`                         | no          | Recent messages kept verbatim in context (default 12)                                                                                    |
-| `CONTEXT_KEEP_AFTER_CONDENSE`                     | no          | Messages kept verbatim after condensation (default 6)                                                                                    |
-| `API_PROXY_TARGET`                                | dev web     | Vite dev proxy target for `/api` (default `http://localhost:3000`)                                                                       |
-| `PUBLIC_API_BASE`                                 | no          | Absolute API base URL for the browser; leave empty for same-origin `/api`                                                                |
+| `CONTEXT_CONDENSE_CHAR_THRESHOLD`                 | no          | Un-condensed conversation size before old messages are summarised into memories (default `120000` chars ≈ 30000 tokens)                  |
+| `CONTEXT_RECENT_MESSAGES`                         | no          | Recent messages kept verbatim in context (default 40)                                                                                    |
+| `CONTEXT_KEEP_AFTER_CONDENSE`                     | no          | Messages kept verbatim after condensation (default 20)                                                                                   |
+
+Context settings are budgets for our own prompt assembly, not the model's context window. The
+defaults are deliberately generous (roughly 30k tokens of un-condensed dialogue) so conversations
+stay natural, but well below model maximums: every request also carries current tasks, events,
+Clarify items, edit history and condensed memories, and sending a maxed-out window on every turn is
+slower, costlier, and can make the model less focused. Older messages are never lost — they stay in
+Postgres and are summarised into visible memories. You can raise these values if you have a
+long-context model and want even more verbatim history, but leave headroom for the structured
+context so requests do not hit the model's limit.
+| `API_PROXY_TARGET` | dev web | Vite dev proxy target for `/api` (default `http://localhost:3000`) |
+| `PUBLIC_API_BASE` | no | Absolute API base URL for the browser; leave empty for same-origin `/api` |
 
 **OpenRouter key is not an env variable.** Each user signs in and enters their own key in the app
 or web Settings; the first thing needed for any AI feature to function is adding a key and choosing
