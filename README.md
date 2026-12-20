@@ -132,8 +132,9 @@ can also be built directly elsewhere):
 ```bash
 docker build -f apps/server/Dockerfile -t nimue-server .
 docker build -f apps/web/Dockerfile -t nimue-web .
-docker compose up -d --build
+docker compose build
 docker compose run --rm server node dist/db/migrate.js
+docker compose up -d
 ```
 
 - `server` exposes port 3000 only inside the compose network. It reads Postgres from
@@ -144,9 +145,15 @@ docker compose run --rm server node dist/db/migrate.js
   public domain. Set `WEB_ORIGIN` to that HTTPS origin. Do not expose Postgres publicly; use the
   existing external Postgres instance.
 
-## Production deployment checklist
+## Deploy
 
-Before going live, check the following:
+This section separates **one-time setup**, **first launch** (first deploy, first account, first
+device) and **updates** (subsequent server/APK releases).
+
+### 1. One-time setup (first deploy)
+
+Prerequisites: Docker + Compose on the VPS, an existing external Postgres database, DNS pointing at
+the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Postgres.
 
 1. **`.env`**
    - `APP_SECRET` is a long random value and is backed up somewhere safe. Rotating/losing it makes
@@ -159,33 +166,111 @@ Before going live, check the following:
      signup. The first user must be on the allowlist if it is non-empty.
    - `NODE_ENV=production` (compose sets this) so cookies are `Secure` and the weak-secret guard is
      active.
-2. **Migrations**: run `docker compose run --rm server node dist/db/migrate.js` (or
-   `pnpm --filter @nimue/server db:migrate`) against the production database before starting the
-   new server version. Migration runners are concurrency-safe via an advisory lock.
-3. **HTTPS termination**: terminate TLS at Caddy/nginx and forward to `web:8080`; forward
-   `X-Forwarded-For` and `X-Forwarded-Proto`. The server trusts the proxy (`trustProxy: true`), which
-   also makes per-IP rate limiting meaningful. Only the web container needs to be reachable from
-   the proxy; keep port 3000 internal.
-4. **Health checks**: `GET /api/health` is liveness (no DB); `GET /api/ready` checks Postgres and
-   returns `503` if it cannot connect. Use `/api/ready` for your proxy/orchestrator readiness probe.
-   Through the web container these are `https://<origin>/api/health` and `/api/ready`.
-5. **Rate limiting**: the API applies a global 600 req/min limit per IP and stricter limits on
-   register/login/verify-password (10–20/min). If you put another proxy in front, preserve the
-   client IP in `X-Forwarded-For`.
-6. **OpenRouter**: each user adds their own key in Settings (encrypted at rest). Verify the default
-   model IDs still exist for your account or pick alternatives in Settings. Check
-   `Settings → Usage & memory` after your first capture/review to confirm usage is being recorded.
-7. **First-run smoke test** on the public URL: register → log in → add a task via capture → confirm
-   the assistant responds → run a spoken review → create a calendar event → verify reminders/widget
-   on a real Android device → check Settings → Usage & memory.
-8. **Backups**: schedule `pg_dump` for the Postgres database and keep `APP_SECRET` in the same
+2. **Build and migrate, then start**:
+   ```bash
+   docker compose build
+   docker compose run --rm server node dist/db/migrate.js
+   docker compose up -d
+   ```
+   Migration runners are concurrency-safe via an advisory lock. Only `web` publishes a host port
+   (`8080`); keep `server:3000` internal and never expose Postgres publicly.
+3. **HTTPS reverse proxy**: terminate TLS in front of `web:8080` and forward to the host port.
+   Forward `X-Forwarded-For` and `X-Forwarded-Proto` (Caddy does both by default). The server trusts
+   the proxy (`trustProxy: true`), which also makes per-IP rate limiting meaningful.
+   ```caddyfile
+   nimue.example.com {
+     reverse_proxy 127.0.0.1:8080
+   }
+   ```
+4. **Health check**: `GET /api/health` is liveness (no DB); `GET /api/ready` checks Postgres and
+   returns `503` if it cannot connect. Use `/api/ready` for probes. Through the public origin:
+   `https://<origin>/api/health` and `/api/ready`. Verify with
+   `curl -fsS https://<origin>/api/ready`.
+5. **Backups**: schedule `pg_dump` for the Postgres database and keep `APP_SECRET` in the same
    secret backup. Conversation history is permanent by design, so database backups are the main
    safety net.
-9. **Android signing consistency**: install the release-signed APK (not the debug APK) on devices
-   that should receive in-app updates. Android only allows an update whose signing certificate
-   matches the installed app; switching from debug to release requires one uninstall/reinstall.
-10. **Do not commit `.env`, keystores, or secrets.** `.env` and `*.keystore` are gitignored; the
-    release keystore belongs in GitHub Actions secrets (see below).
+6. **Rate limiting**: the API applies a global 600 req/min limit per IP and stricter limits on
+   register/login/verify-password (10–20/min). If you put another proxy in front, preserve the
+   client IP in `X-Forwarded-For`.
+7. **Android release signing prerequisites**: create the release keystore once and add the GitHub
+   Actions secrets before publishing the first APK release (see
+   [Self-updating APK](#self-updating-apk)).
+8. **Do not commit `.env`, keystores, or secrets.** `.env` and `*.keystore` are gitignored; the
+   release keystore belongs in GitHub Actions secrets.
+
+### 2. First launch (once, after the first deploy)
+
+**Web / account**
+
+1. Open the public URL and register the first account (must be in `SIGNUP_ALLOWLIST` if set), then
+   sign in.
+2. Settings → **OpenRouter**: paste your personal API key, save, and **Verify key**. Each user
+   brings their own key; nothing AI-related works until it is saved.
+3. Settings → **Models & voice**: confirm the chat/capture/review model
+   (`deepseek/deepseek-v4.1-flash-1214` or `google/gemini-3.5-flash-lite`), TTS model
+   (`google/gemini-3.8-flash-lite-tts`), voice (`Leda`), British-accent instructions, STT fallback
+   (`qwen/qwen-audio-3.1-asr-flash`), timezone, quiet hours, and review schedule. Add or remove
+   categories if needed.
+4. Smoke test on the web: capture a task → confirm the AI creates a task or sends it to Clarify →
+   open Assistant, send a chat message, run a **Spoken review** and play the audio → create a
+   calendar event → check **Settings → Usage & memory** shows AI calls and no errors.
+
+**Android (first install)**
+
+1. Install the **release-signed** APK (from the GitHub Release or a local signed release build).
+   If a debug-signed build was previously installed on the device, uninstall it first — Android
+   cannot update across different signing keys.
+2. Sign in with the public HTTPS server URL and the same account. Signing in automatically creates
+   and stores a hashed device bearer token.
+3. Grant notification permission; allow exact alarms in system settings if you want reminders at
+   the exact minute (otherwise they fall back to inexact alarms).
+4. Allow "install unknown apps" for Nimue when the system asks (needed for in-app self-updates).
+5. Add the **Nimue highlight** widget to the home screen and verify tapping the header/tasks opens
+   the app. Test the share-sheet capture and the **Capture** Quick Settings tile.
+6. In Settings → **App version & updates**, confirm the GitHub repo (default `yermie123/Nimue`)
+   and run **Check for updates** once.
+7. Create a task with a near-future reminder, let the app sync (Reload button), and confirm the
+   notification fires with Nimue's message.
+
+### 3. Updates (after the first deploy)
+
+**Server / web update**
+
+1. Update the code on the VPS.
+2. Build and migrate **before** restarting the API, then bring it up:
+   ```bash
+   docker compose build
+   docker compose run --rm server node dist/db/migrate.js
+   docker compose up -d
+   ```
+3. Verify `https://<origin>/api/ready` returns `200` and do a quick web smoke test.
+4. Existing accounts, conversations, tasks, memories, and encrypted OpenRouter keys are retained;
+   users do **not** need to re-enter keys unless `APP_SECRET` changed. Saved model/voice settings
+   stay as each user configured them (adjust in Settings if you want to adopt a new default).
+5. Never reset or drop the production database schema during an update.
+
+**Android app update**
+
+1. Publish a new GitHub Release by pushing a version tag (requires the signing secrets above):
+   ```bash
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+   The workflow builds a release-signed APK with version name from the tag and version code from
+   the run number, attaches `nimue-0.2.0.apk` to the GitHub Release, and updates "latest".
+2. On the phone: Settings → **App version & updates** → **Check for updates** → **Download &
+   install** (the app also checks on launch and notifies you if a newer version exists). Android
+   shows the installer confirmation; the APK must be signed with the same release key as the
+   installed app.
+3. Do not change the release keystore between releases. If the signing key does change, users must
+   uninstall and reinstall (server data is safe; local Room cache re-syncs, but unsynced offline
+   mutations on the device would be lost).
+
+**Ongoing maintenance**
+
+- Monitor `/api/ready` and keep `pg_dump` backups plus the `APP_SECRET` backup current.
+- Keep only `web:8080` reachable through the HTTPS proxy; keep `server:3000` and Postgres private.
+- Never commit `.env`, keystores, or secrets.
 
 ## Feature overview
 
