@@ -408,9 +408,21 @@ async function stageAction(
     status: 'pending_confirmation',
     actionId: row?.id,
     summary,
+    confirmation: `Proposed: ${summary}. Confirm or reject it in the app.`,
     message:
       'This change is waiting for the user to confirm it in the app. Tell the user what you propose and that they can confirm or reject it.',
   };
+}
+
+export function summarizeToolConfirmations(results: Record<string, unknown>[]): string | null {
+  if (results.length === 0) return null;
+  const parts: string[] = [];
+  for (const result of results) {
+    if (result.status !== 'applied' && result.status !== 'pending_confirmation') return null;
+    if (typeof result.confirmation !== 'string' || !result.confirmation.trim()) return null;
+    parts.push(result.confirmation.trim());
+  }
+  return parts.join(' ');
 }
 
 export async function executeToolCall(
@@ -442,7 +454,12 @@ export async function executeToolCall(
         },
         { actor: 'ai' },
       );
-      return { status: 'applied', taskId: task.id, title: task.title };
+      return {
+        status: 'applied',
+        taskId: task.id,
+        title: task.title,
+        confirmation: `Added task “${task.title}”.`,
+      };
     }
     case 'update_task': {
       const args = parseArgs(updateTaskArgsSchema, rawArgs);
@@ -503,7 +520,12 @@ export async function executeToolCall(
         recurrenceTimezone: args.recurrenceRule ? userSettings(user).timezone : null,
         reminderSpec: buildReminderSpec(args.reminderOffsets),
       });
-      return { status: 'applied', eventId: event.id, title: event.title };
+      return {
+        status: 'applied',
+        eventId: event.id,
+        title: event.title,
+        confirmation: `Added event “${event.title}”.`,
+      };
     }
     case 'update_event': {
       const args = parseArgs(updateEventArgsSchema, rawArgs);
@@ -539,7 +561,11 @@ export async function executeToolCall(
     case 'add_clarification': {
       const args = parseArgs(addClarificationArgsSchema, rawArgs);
       const row = await createClarificationRecord(user.id, args.text, args.note ?? null);
-      return { status: 'applied', clarificationId: row.id };
+      return {
+        status: 'applied',
+        clarificationId: row.id,
+        confirmation: `Saved to Clarify: “${args.text.slice(0, 160)}”.`,
+      };
     }
     case 'promote_clarification': {
       const args = parseArgs(promoteClarificationArgsSchema, rawArgs);
@@ -568,7 +594,12 @@ export async function executeToolCall(
         status: 'promoted',
         resolvedTaskId: task.id,
       });
-      return { status: 'applied', taskId: task.id, clarificationId: clarification.id };
+      return {
+        status: 'applied',
+        taskId: task.id,
+        clarificationId: clarification.id,
+        confirmation: `Turned the Clarify note into task “${task.title}”.`,
+      };
     }
     default:
       return { status: 'error', message: `Unknown tool: ${name}` };

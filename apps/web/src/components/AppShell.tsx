@@ -5,6 +5,7 @@ import ClarifyPanel from './ClarifyPanel';
 import CalendarPanel from './CalendarPanel';
 import AssistantPanel from './AssistantPanel';
 import SettingsPanel from './SettingsPanel';
+import VoiceModal from './VoiceModal';
 
 export interface PublicUser {
   id: string;
@@ -18,6 +19,8 @@ export interface PublicUser {
     ttsInstructions: string;
     sttModel: string;
     timezone: string;
+    conversationStyle?: string;
+    customInstructions?: string;
   };
 }
 
@@ -39,6 +42,8 @@ export default function AppShell() {
   const [version, setVersion] = createSignal(0);
   const [counts, setCounts] = createSignal({ tasks: 0, clarify: 0 });
   const [toast, setToast] = createSignal<string | null>(null);
+  const [activeConversationId, setActiveConversationId] = createSignal<string | null>(null);
+  const [voiceMode, setVoiceMode] = createSignal<'voice' | 'review' | null>(null);
 
   async function loadCounts() {
     try {
@@ -133,6 +138,24 @@ export default function AppShell() {
         <Show when={!loading()} fallback={<div class="empty">Loading Nimue…</div>}>
           <Show when={!fatal()} fallback={<div class="error">{fatal()}</div>}>
             <Show when={tab() === 'tasks'}>
+              <div class="home-actions">
+                <button
+                  class="home-action home-action--primary"
+                  type="button"
+                  onClick={() => setVoiceMode('voice')}
+                >
+                  <span class="home-action__title">Talk to Nimue</span>
+                  <span class="home-action__subtitle">
+                    Just speak — no typing, no transcript. Saved in Assistant.
+                  </span>
+                </button>
+                <button class="home-action" type="button" onClick={() => setVoiceMode('review')}>
+                  <span class="home-action__title">Quick review / meeting</span>
+                  <span class="home-action__subtitle">
+                    A very brief spoken check-in on your tasks and Clarify notes.
+                  </span>
+                </button>
+              </div>
               <TasksPanel version={version()} onChanged={() => void loadCounts()} />
             </Show>
             <Show when={tab() === 'clarify'}>
@@ -142,7 +165,12 @@ export default function AppShell() {
               <CalendarPanel version={version()} categories={[]} />
             </Show>
             <Show when={tab() === 'assistant'}>
-              <AssistantPanel version={version()} user={user()} />
+              <AssistantPanel
+                version={version()}
+                user={user()}
+                conversationId={activeConversationId()}
+                onConversationChange={(id) => setActiveConversationId(id)}
+              />
             </Show>
             <Show when={tab() === 'settings'}>
               <SettingsPanel version={version()} user={user()} onUserUpdated={(u) => setUser(u)} />
@@ -155,6 +183,21 @@ export default function AppShell() {
         <div class="toast" onClick={() => setToast(null)}>
           {toast()}
         </div>
+      </Show>
+
+      <Show when={voiceMode()}>
+        {(mode) => (
+          <VoiceModal
+            mode={mode()}
+            conversationId={activeConversationId()}
+            onConversationChange={(id) => setActiveConversationId(id)}
+            onClose={() => {
+              setVoiceMode(null);
+              void loadCounts();
+            }}
+            onMessage={(msg) => setToast(msg)}
+          />
+        )}
       </Show>
     </div>
   );

@@ -74,6 +74,9 @@ current directory or repo root; Docker Compose reads it via `env_file`.
 | `CONTEXT_CONDENSE_CHAR_THRESHOLD`                 | no          | Un-condensed conversation size before old messages are summarised into memories (default `120000` chars ≈ 30000 tokens)                  |
 | `CONTEXT_RECENT_MESSAGES`                         | no          | Recent messages kept verbatim in context (default 40)                                                                                    |
 | `CONTEXT_KEEP_AFTER_CONDENSE`                     | no          | Messages kept verbatim after condensation (default 20)                                                                                   |
+| `CONTEXT_DIGEST_MIN_MESSAGES`                     | no          | Unsummarised messages before an incremental per-conversation digest runs in the background (default 8)                                   |
+| `CONTEXT_DIGEST_MIN_CHARS`                        | no          | Minimum characters for an incremental digest (default 1200)                                                                              |
+| `CONTEXT_DIGEST_KEEP_MESSAGES`                    | no          | Messages kept verbatim after an incremental digest (default 4)                                                                           |
 
 Context settings are budgets for our own prompt assembly, not the model's context window. The
 defaults are deliberately generous (roughly 30k tokens of un-condensed dialogue) so conversations
@@ -309,12 +312,35 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
 - Pending Clarify items are included in the AI context and surfaced during reviews/chats; they can
   be promoted to tasks or dismissed.
 
+### Voice conversation & quick review
+
+- **Home screen actions** on Android and web: **Talk to Nimue** opens a minimal voice overlay (orb +
+  status only, no transcript on screen) powered by streaming chat and sentence-by-sentence TTS, and
+  **Quick review / meeting** runs a very brief spoken check-in over the most important tasks and
+  Clarify notes, then keeps listening so the user can respond.
+- Voice turns are saved as normal messages in the same conversation shown on the Assistant page.
+  The active conversation is shared between the Assistant page and the voice overlay.
+- Spoken replies are kept short; sentence chunks are synthesised and played while the model is
+  still generating. Simple tool actions (create task/event, add/promote Clarify) return a
+  deterministic confirmation without a second model round trip.
+- Android uses in-app `SpeechRecognizer` (on-device when available) with a microphone permission
+  request; web uses the browser Web Speech API (Chrome/Edge recommended).
+
 ### Conversation, memory & review
 
 - All conversations and messages are stored permanently in Postgres (`conversations`, `messages`).
-- Each AI turn rebuilds context from: persona, current tasks + descriptions, calendar events,
-  pending Clarify items, recent task edits since the last assistant message, condensed memories,
-  and recent verbatim messages.
+- Each AI turn rebuilds context from: persona + conversation style, current tasks + descriptions,
+  calendar events, pending Clarify items, recent task edits since the last assistant message,
+  condensed memories from all conversations, and recent verbatim messages of the active chat.
+- **Cross-chat memory**: every conversation is summarised incrementally in the background as it
+  grows (per-conversation rolling summary + tone memory) and closed into memory when a new
+  conversation starts. This keeps short conversations from disappearing from future chats while
+  raw messages remain in Postgres. Memories for the active chat are returned with the conversation
+  (`GET /api/conversations/:id` includes `memories`) and are shown as an expandable “Memory”
+  note above the messages on web and Android.
+- **Conversation style**: default is concise and direct. Users can pick `ultra_concise`,
+  `concise` (default), `balanced`, or `warm`, plus free-form additional instructions, in Settings
+  on web and Android. The style applies across chat, voice and reviews.
 - When a conversation exceeds the configured threshold, older messages (outside the recent window)
   are summarised into `memories` (`summary` + user `vibe`/tone). Condensation is recorded as a
   `system_events` row and every summary is visible in Settings → Usage & memory (and deletable per
@@ -324,10 +350,12 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
   - Proposed and awaiting confirmation: `update_task`, `complete_task`, `delete_task`,
     `update_event`, `delete_event`. Pending actions are stored in `pending_actions` and confirmed
     or rejected in the app/web.
-- **Spoken review** (`POST /api/review`) generates a plain-prose review prioritising overdue, today,
-  highlights, recent edits and Clarify items. `POST /api/review/tts` synthesises it with the user's
-  TTS model/voice/instructions (default Gemini 3.8 Flash Lite TTS, `Leda`, British accent) and
-  returns WAV bytes. Android plays it with MediaPlayer; web plays it in the browser.
+- **Spoken review** (`POST /api/review`, streamed via `POST /api/review/stream`) generates a concise
+  spoken review prioritising overdue, today, highlights, recent edits and Clarify items, in a
+  `quick` (max ~60 words, used by the home “Quick review / meeting” button) or `full` mode.
+  `POST /api/review/tts` synthesises a text chunk with the user's TTS model/voice/instructions
+  (default Gemini 3.8 Flash Lite TTS, `Leda`, British accent) and returns WAV bytes. Clients play
+  sentence chunks as they arrive (MediaPlayer queue on Android; HTMLAudio queue on web).
 - **Reminders**: tasks and events carry `reminder_spec` (relative offsets or absolute times). The
   server pre-generates a short `reminder_message` in the tone of the most recent conversation (e.g.
   calming if the user seems panicked; uses the latest `vibe` memory and recent messages). Android
@@ -351,8 +379,9 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
   to 5 open tasks (highlighted first, due-date ordered). Tapping the header opens the app; tapping
   a task deep-links to `nimue://task/{id}`. Tapping the widget from the launcher is supported.
   Widget refresh is triggered on local changes/sync and by the platform's periodic update.
-- **Capture entry points**: main app capture (AI task or Clarify), Android share sheet
-  (`ACTION_SEND` text/plain → prefilled capture), Quick Settings tile “Capture”, and deep links.
+- **Capture & voice entry points**: main app capture (AI task or Clarify), home voice conversation
+  and quick review buttons, Android share sheet (`ACTION_SEND` text/plain → prefilled capture),
+  Quick Settings tile “Capture”, and deep links. Voice mode requests `RECORD_AUDIO` the first time.
 - **Auth**: signing in from the app automatically creates a hashed device bearer token (returned
   once over HTTPS and stored in EncryptedSharedPreferences). Web sessions use httpOnly cookies.
 - **Sync**: local-first Room storage with WorkManager periodic sync (15 min minimum, network
@@ -445,8 +474,9 @@ All routes are prefixed with `/api`. Web uses the `nimue_session` httpOnly cooki
 - **Events**: `GET/POST /events`, `GET/PATCH/DELETE /events/:id`.
 - **Clarify**: `GET/POST /clarifications`, `PATCH/DELETE /clarifications/:id`,
   `POST /clarifications/:id/promote`.
-- **Capture & AI**: `POST /capture`, `POST /chat`, `GET /conversations`,
-  `GET /conversations/:id`, `POST /review`, `POST /review/tts`, `POST /transcribe`,
+- **Capture & AI**: `POST /capture`, `POST /chat`, `POST /chat/stream` (SSE: `delta` / `done` /
+  `error`), `GET /conversations`, `GET /conversations/:id` (messages + condensed `memories`),
+  `POST /review`, `POST /review/stream` (SSE), `POST /review/tts`, `POST /transcribe`,
   `GET /actions/pending`, `POST /actions/:id/confirm`, `POST /actions/:id/reject`.
 - **Sync**: `GET /sync?since=ISO8601` returns categories, tasks, events, clarifications (including
   soft deletes via `updatedAt`/`deletedAt`) and pending actions changed since the cursor.

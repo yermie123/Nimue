@@ -46,6 +46,8 @@ export const reviewScheduleSchema = z.object({
     .default('20:30'),
 });
 
+export const conversationStyleSchema = z.enum(['ultra_concise', 'concise', 'balanced', 'warm']);
+
 export const userSettingsSchema = z.object({
   chatModel: z.string().min(1),
   ttsModel: z.string().min(1),
@@ -53,6 +55,8 @@ export const userSettingsSchema = z.object({
   ttsInstructions: z.string().max(500).default('Speak with a natural British accent.'),
   sttModel: z.string().min(1),
   timezone: z.string().min(1).default('UTC'),
+  conversationStyle: conversationStyleSchema.default('concise'),
+  customInstructions: z.string().max(1000).default(''),
   defaultReminderOffsets: z.array(z.number().int().min(0)).default([0, 10, 60, 1440]),
   quietHours: quietHoursSchema.default({ enabled: false, start: '22:00', end: '07:00' }),
   reviewSchedule: reviewScheduleSchema.default({
@@ -62,6 +66,7 @@ export const userSettingsSchema = z.object({
   }),
 });
 export type UserSettings = z.infer<typeof userSettingsSchema>;
+export type ConversationStyle = z.infer<typeof conversationStyleSchema>;
 
 export const userSettingsPatchSchema = userSettingsSchema.partial();
 
@@ -144,11 +149,13 @@ export const captureSchema = z.object({
 export const chatRequestSchema = z.object({
   conversationId: z.string().uuid().nullable().optional(),
   message: z.string().trim().min(1).max(8000),
+  voiceMode: z.boolean().default(false),
 });
 
 export const reviewRequestSchema = z.object({
   conversationId: z.string().uuid().nullable().optional(),
   scope: z.enum(['today', 'all_open']).default('today'),
+  mode: z.enum(['quick', 'full']).default('full'),
 });
 
 export const ttsRequestSchema = z.object({
@@ -254,6 +261,16 @@ export interface ClarificationDto {
   resolvedTaskId: string | null;
   createdAt: string;
   resolvedAt: string | null;
+}
+
+export interface MemoryDto {
+  id: string;
+  conversationId: string | null;
+  kind: 'summary' | 'fact' | 'preference' | 'vibe';
+  content: string;
+  sourceStartAt: string | null;
+  sourceEndAt: string | null;
+  createdAt: string;
 }
 
 export interface TaskEventDto {

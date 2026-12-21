@@ -408,6 +408,24 @@ describe.skipIf(!testUrl)('API e2e integration (requires TEST_DATABASE_URL)', ()
     });
     expect(tts.statusCode).toBe(409);
     expect(tts.json().error.code).toBe('ai_not_configured');
+
+    const chatStream = await app.inject({
+      method: 'POST',
+      url: '/api/chat/stream',
+      headers: { cookie },
+      payload: { message: 'hello' },
+    });
+    expect(chatStream.statusCode).toBe(409);
+    expect(chatStream.json().error.code).toBe('ai_not_configured');
+
+    const reviewStream = await app.inject({
+      method: 'POST',
+      url: '/api/review/stream',
+      headers: { cookie },
+      payload: { scope: 'today', mode: 'quick' },
+    });
+    expect(reviewStream.statusCode).toBe(409);
+    expect(reviewStream.json().error.code).toBe('ai_not_configured');
   });
 
   it('gates dangerous operations behind password re-entry and records them', async () => {
@@ -434,6 +452,16 @@ describe.skipIf(!testUrl)('API e2e integration (requires TEST_DATABASE_URL)', ()
     });
     expect(condenseNoKey.statusCode).toBe(409);
     expect(condenseNoKey.json().error.code).toBe('ai_not_configured');
+
+    // The conversation endpoint exposes condensed memories for in-chat visibility.
+    const convView = await app.inject({
+      method: 'GET',
+      url: `/api/conversations/${conv!.id}`,
+      headers: { cookie },
+    });
+    expect(convView.statusCode).toBe(200);
+    expect(convView.json().messages.length).toBe(2);
+    expect(convView.json().memories.some((m: { kind: string }) => m.kind === 'summary')).toBe(true);
 
     const wrong = await app.inject({
       method: 'POST',

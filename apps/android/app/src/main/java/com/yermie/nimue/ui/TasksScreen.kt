@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -66,6 +67,7 @@ fun TasksScreen(
     onCaptureConsumed: () -> Unit,
     sharedText: String?,
     onSharedTextConsumed: () -> Unit,
+    onOpenVoice: (String) -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -114,6 +116,32 @@ fun TasksScreen(
         Modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        SectionCard(title = "Home") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVoice("voice") },
+                ) {
+                    Column {
+                        Text("Talk to Nimue", fontWeight = FontWeight.SemiBold)
+                        Text("Just speak — no typing", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVoice("review") },
+                ) {
+                    Column {
+                        Text("Quick review / meeting", fontWeight = FontWeight.SemiBold)
+                        Text("Brief task + Clarify check-in", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+
         SectionCard(title = "Capture") {
             Text(
                 "Tell Nimue anything — she files it as a task or saves it to Clarify.",

@@ -1,4 +1,5 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   captureSchema,
@@ -7,14 +8,41 @@ import {
   sttRequestSchema,
   ttsRequestSchema,
 } from '@nimue/shared';
+import { getDb } from '../db/client.js';
+import { memories } from '../db/schema.js';
 import { requireUser, resolveAiConfig } from '../lib/auth.js';
 import { capturePhrase } from '../lib/ai/capture.js';
-import { getConversationMessages, listConversations, sendChatMessage } from '../lib/ai/chat.js';
-import { generateReview } from '../lib/ai/review.js';
+import {
+  getConversationMessages,
+  listConversations,
+  sendChatMessage,
+  streamChatMessage,
+} from '../lib/ai/chat.js';
+import { generateReview, streamReview } from '../lib/ai/review.js';
 import { confirmPendingAction, listPendingActions, rejectPendingAction } from '../lib/ai/tools.js';
 import { synthesizeSpeech, transcribeAudio } from '../lib/openrouter.js';
 import { recordUsage } from '../lib/usage.js';
-import { toClarificationDto, toPendingActionDto, toTaskDto } from '../lib/serialize.js';
+import {
+  toClarificationDto,
+  toMemoryDto,
+  toPendingActionDto,
+  toTaskDto,
+} from '../lib/serialize.js';
+
+function openSse(reply: FastifyReply): (event: string, data: unknown) => void {
+  reply.hijack();
+  reply.raw.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  return (event: string, data: unknown) => {
+    if (!reply.raw.writableEnded) {
+      reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    }
+  };
+}
 
 export async function aiRoutes(app: FastifyInstance): Promise<void> {
   app.post('/capture', async (request) => {
@@ -38,6 +66,35 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
     return sendChatMessage(user, body);
   });
 
+  app.post('/chat/stream', async (request, reply) => {
+    const user = await requireUser(request);
+    const body = chatRequestSchema.parse(request.body);
+    resolveAiConfig(user);
+    const send = openSse(reply);
+    try {
+      for await (const event of streamChatMessage(user, {
+        conversationId: body.conversationId,
+        message: body.message,
+        voiceMode: body.voiceMode,
+      })) {
+        if (event.type === 'delta') send('delta', { text: event.text });
+        else send('done', event.payload);
+      }
+    } catch (err) {
+      const code =
+        typeof (err as { code?: unknown })?.code === 'string'
+          ? (err as { code: string }).code
+          : 'stream_error';
+      send('error', {
+        code,
+        message: err instanceof Error ? err.message : 'Chat stream failed',
+      });
+    } finally {
+      if (!reply.raw.writableEnded) reply.raw.end();
+    }
+    return reply;
+  });
+
   app.get('/conversations', async (request) => {
     const user = await requireUser(request);
     const rows = await listConversations(user.id);
@@ -55,6 +112,11 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
     const user = await requireUser(request);
     const { id } = request.params as { id: string };
     const result = await getConversationMessages(user.id, id);
+    const memoryRows = await getDb()
+      .select()
+      .from(memories)
+      .where(and(eq(memories.userId, user.id), eq(memories.conversationId, id)))
+      .orderBy(desc(memories.createdAt));
     return {
       conversation: {
         id: result.conversation.id,
@@ -63,13 +125,47 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
         lastMessageAt: result.conversation.lastMessageAt.toISOString(),
       },
       messages: result.messages,
+      memories: memoryRows.map(toMemoryDto),
     };
   });
 
   app.post('/review', async (request) => {
     const user = await requireUser(request);
     const body = reviewRequestSchema.parse(request.body ?? {});
-    return generateReview(user, { conversationId: body.conversationId, scope: body.scope });
+    return generateReview(user, {
+      conversationId: body.conversationId,
+      scope: body.scope,
+      mode: body.mode,
+    });
+  });
+
+  app.post('/review/stream', async (request, reply) => {
+    const user = await requireUser(request);
+    const body = reviewRequestSchema.parse(request.body ?? {});
+    resolveAiConfig(user);
+    const send = openSse(reply);
+    try {
+      for await (const event of streamReview(user, {
+        conversationId: body.conversationId,
+        scope: body.scope,
+        mode: body.mode,
+      })) {
+        if (event.type === 'delta') send('delta', { text: event.text });
+        else send('done', event.payload);
+      }
+    } catch (err) {
+      const code =
+        typeof (err as { code?: unknown })?.code === 'string'
+          ? (err as { code: string }).code
+          : 'stream_error';
+      send('error', {
+        code,
+        message: err instanceof Error ? err.message : 'Review stream failed',
+      });
+    } finally {
+      if (!reply.raw.writableEnded) reply.raw.end();
+    }
+    return reply;
   });
 
   app.post('/review/tts', async (request, reply) => {

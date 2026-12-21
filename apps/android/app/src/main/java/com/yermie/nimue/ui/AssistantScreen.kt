@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.yermie.nimue.data.ConversationDto
+import com.yermie.nimue.data.MemoryDto
 import com.yermie.nimue.data.MessageDto
 import com.yermie.nimue.data.PendingActionDto
 import com.yermie.nimue.data.repo.NimueRepository
@@ -55,6 +56,8 @@ import java.io.File
 @Composable
 fun AssistantScreen(
     syncTick: Int,
+    conversationId: String?,
+    onConversationChange: (String?) -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -63,8 +66,15 @@ fun AssistantScreen(
     val listState = rememberLazyListState()
 
     var conversations by remember { mutableStateOf<List<ConversationDto>>(emptyList()) }
-    var activeId by remember { mutableStateOf<String?>(null) }
+    var activeId by remember(conversationId) { mutableStateOf(conversationId) }
     var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
+    var memories by remember { mutableStateOf<List<MemoryDto>>(emptyList()) }
+    var showMemories by remember { mutableStateOf(false) }
+
+    fun setActive(id: String?) {
+        activeId = id
+        onConversationChange(id)
+    }
     var pending by remember { mutableStateOf<List<PendingActionDto>>(emptyList()) }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -89,7 +99,7 @@ fun AssistantScreen(
         runCatching { repo.conversations() }.getOrNull()?.let { res ->
             conversations = res.conversations
             if (activeId == null && res.conversations.isNotEmpty()) {
-                activeId = res.conversations.first().id
+                setActive(res.conversations.first().id)
             }
         }
     }
@@ -97,10 +107,12 @@ fun AssistantScreen(
     suspend fun loadMessages(id: String?) {
         if (id == null) {
             messages = emptyList()
+            memories = emptyList()
             return
         }
         runCatching { repo.conversationMessages(id) }.getOrNull()?.let { res ->
             messages = res.messages.filter { it.role == "user" || it.role == "assistant" }
+            memories = res.memories
         }
     }
 
@@ -186,7 +198,7 @@ fun AssistantScreen(
                     FilterChip(
                         selected = activeId == conv.id,
                         onClick = {
-                            activeId = conv.id
+                            setActive(conv.id)
                             stopAudio()
                             scope.launch { loadMessages(conv.id) }
                         },
@@ -195,8 +207,9 @@ fun AssistantScreen(
                 }
             }
             TextButton(onClick = {
-                activeId = null
+                setActive(null)
                 messages = emptyList()
+                memories = emptyList()
                 stopAudio()
             }) { Text("New") }
         }
@@ -219,7 +232,7 @@ fun AssistantScreen(
                     scope.launch {
                         try {
                             val res = repo.review(reviewScope, activeId)
-                            activeId = res.conversationId
+                            setActive(res.conversationId)
                             loadMessages(res.conversationId)
                             loadConversations()
                             loadPending()
@@ -232,6 +245,33 @@ fun AssistantScreen(
                     }
                 },
             ) { Text(if (reviewing) "Reviewing…" else "Spoken review") }
+        }
+
+        if (memories.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Column(Modifier.padding(8.dp)) {
+                    TextButton(onClick = { showMemories = !showMemories }) {
+                        Text(
+                            "Memory: ${memories.size} condensed note${if (memories.size == 1) "" else "s"} — ${
+                                if (showMemories) "hide" else "view"
+                            }",
+                        )
+                    }
+                    if (showMemories) {
+                        memories.forEach { memory ->
+                            Text(
+                                "[${memory.kind}] ${memory.content}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (messages.isEmpty()) {
@@ -372,7 +412,7 @@ fun AssistantScreen(
                     scope.launch {
                         try {
                             val res = repo.chat(text, activeId)
-                            activeId = res.conversationId
+                            setActive(res.conversationId)
                             loadMessages(res.conversationId)
                             loadConversations()
                             loadPending()

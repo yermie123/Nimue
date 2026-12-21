@@ -523,6 +523,26 @@ class NimueRepository private constructor(context: Context) {
     suspend fun chat(message: String, conversationId: String?): ChatResponse =
         api.chat(message, conversationId)
 
+    suspend fun chatStream(
+        message: String,
+        conversationId: String?,
+        voiceMode: Boolean,
+        onDelta: (String) -> Unit,
+        onDone: (ChatResponse) -> Unit,
+    ) {
+        api.chatStream(message, conversationId, voiceMode, onDelta, onDone)
+    }
+
+    suspend fun reviewStream(
+        scope: String,
+        conversationId: String?,
+        mode: String,
+        onDelta: (String) -> Unit,
+        onDone: (ReviewResponse) -> Unit,
+    ) {
+        api.reviewStream(scope, conversationId, mode, onDelta, onDone)
+    }
+
     suspend fun conversations() = api.conversations()
 
     suspend fun conversationMessages(id: String): ConversationMessagesResponse =

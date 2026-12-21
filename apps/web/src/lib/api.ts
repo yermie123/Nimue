@@ -56,6 +56,84 @@ export async function apiBlob(
   return await res.blob();
 }
 
+export interface StreamHandlers {
+  onDelta: (text: string) => void;
+  onDone: (payload: unknown) => void;
+}
+
+export async function apiStream(
+  path: string,
+  body: unknown,
+  handlers: StreamHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch(`${base}/api${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) throw await parseError(res);
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error('Streaming is not supported in this browser.');
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let eventName = 'message';
+  let dataLines: string[] = [];
+
+  const dispatch = () => {
+    if (dataLines.length === 0) {
+      eventName = 'message';
+      return;
+    }
+    let data: Record<string, unknown> = {};
+    try {
+      data = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+    } catch {
+      data = {};
+    }
+    const name = eventName;
+    eventName = 'message';
+    dataLines = [];
+    if (name === 'delta') {
+      if (typeof data.text === 'string') handlers.onDelta(data.text);
+    } else if (name === 'done') {
+      handlers.onDone(data);
+    } else if (name === 'error') {
+      throw new ApiError(
+        500,
+        typeof data.code === 'string' ? data.code : 'stream_error',
+        typeof data.message === 'string' ? data.message : 'Stream error',
+      );
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx: number;
+      while ((idx = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, idx).replace(/\r$/, '');
+        buffer = buffer.slice(idx + 1);
+        if (line === '') {
+          dispatch();
+        } else if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+    }
+    dispatch();
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') return;
+    throw err;
+  }
+}
+
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
   if (err instanceof Error) return err.message;

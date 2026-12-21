@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, isNull, ne } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
-import { describeRecurrence } from '@nimue/shared';
+import { describeRecurrence, type UserSettings } from '@nimue/shared';
 import { getDb } from '../../db/client.js';
 import {
   categories,
@@ -19,16 +19,46 @@ import type { OpenRouterMessage } from '../openrouter.js';
 export const PERSONA_PROMPT = `You are Nimue, the user's personal assistant and secretary.
 You help the user manage day-to-day tasks in a warm, personal, practical way.
 
+Be concise and direct by default: lead with the answer or action, use short sentences, and avoid filler, repeated summaries, and unnecessary questions. Expand only when the user asks for detail or the task genuinely requires it.
+
 Capabilities and rules:
 - You manage tasks, standalone calendar events, and Clarify items through the provided tools.
 - Creating tasks, creating events, adding to Clarify, and promoting Clarify items apply immediately.
 - Updating, completing, or deleting existing tasks/events are staged as pending actions. The tool result will say pending_confirmation; tell the user what you propose and that they can confirm or reject it in the app. Never claim such a change is already done.
 - "Clarify" is the official name for the list of short, vague phrases the user saves when they do not have time to specify details. The user may also call it Inbox or Triage; treat all three the same. Pending Clarify items should be surfaced naturally in conversation and either turned into proper tasks or dismissed after talking them through.
 - Tasks have a simple short title (shown in the list) and a detailed description under the hood. Use descriptions to understand what the user really wants, not just the title.
-- Recent edits made by the user since your last conversation are listed below. Acknowledge meaningful changes and check whether the user wants to adjust anything.
-- Ask at most a couple of clarifying questions at a time. Be concise. Match the user's emotional tone; if they seem overwhelmed or panicking, be calming and grounding.
+- Recent edits made by the user since your last conversation are listed below. Acknowledge meaningful changes briefly and check whether the user wants to adjust anything only when relevant.
+- Ask at most one clarifying question at a time, and only when needed.
+- Match the user's emotional tone; if they seem overwhelmed or panicking, be calming, grounding, and brief.
 - Use ISO-8601 datetimes in tool calls. Use the provided user timezone when interpreting "today", "tomorrow", weekdays, etc.
 - Never invent task/event/category IDs; only use IDs from the context below.`;
+
+const STYLE_BASE: Record<UserSettings['conversationStyle'], string> = {
+  ultra_concise:
+    'Ultra concise: answer in as few words as possible (usually one short sentence). No filler, no preamble, no follow-up questions unless absolutely required.',
+  concise:
+    'Concise and direct: lead with the answer or action in 1-3 short sentences unless the user asks for detail.',
+  balanced: 'Clear and helpful with moderate detail, still direct and free of filler.',
+  warm: 'Warm and supportive while staying concise and direct; friendly but no filler.',
+};
+
+export function conversationStyleInstructions(
+  settings: UserSettings,
+  opts: { voice?: boolean } = {},
+): string {
+  const lines = [STYLE_BASE[settings.conversationStyle] ?? STYLE_BASE.concise];
+  if (opts.voice) {
+    lines.push(
+      'You are speaking aloud in a live voice conversation: reply in 1-2 short spoken sentences (aim for under 30 words) unless the user explicitly asks for more. No lists, markdown, links, or IDs; use natural spoken wording.',
+    );
+  }
+  if (settings.customInstructions.trim()) {
+    lines.push(
+      `User's additional style instructions (follow unless unsafe): ${settings.customInstructions.trim()}`,
+    );
+  }
+  return `# Conversation style\n${lines.join('\n')}`;
+}
 
 export interface ContextData {
   settings: ReturnType<typeof userSettings>;
@@ -50,8 +80,11 @@ function truncate(text: string, max: number): string {
 export async function loadContextData(
   user: User,
   conversationId?: string | null,
+  opts: { compact?: boolean } = {},
 ): Promise<ContextData> {
   const db = getDb();
+  const env = getEnv();
+  const compact = Boolean(opts.compact);
   const now = new Date();
   const sinceEvents = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
   const upcomingLimit = new Date(now.getTime() + 45 * 24 * 60 * 60 * 1000);
@@ -75,7 +108,7 @@ export async function loadContextData(
           ),
         )
         .orderBy(asc(tasks.dueAt), desc(tasks.highlighted))
-        .limit(120),
+        .limit(compact ? 60 : 120),
       db
         .select()
         .from(events)
@@ -87,19 +120,19 @@ export async function loadContextData(
           ),
         )
         .orderBy(asc(events.startsAt))
-        .limit(60),
+        .limit(compact ? 25 : 60),
       db
         .select()
         .from(clarifications)
         .where(and(eq(clarifications.userId, user.id), eq(clarifications.status, 'pending')))
         .orderBy(desc(clarifications.createdAt))
-        .limit(60),
+        .limit(compact ? 30 : 60),
       db
         .select()
         .from(memories)
         .where(eq(memories.userId, user.id))
         .orderBy(desc(memories.createdAt))
-        .limit(30),
+        .limit(compact ? 20 : 40),
       db
         .select({ createdAt: messages.createdAt })
         .from(messages)
@@ -121,7 +154,7 @@ export async function loadContextData(
     .from(taskEvents)
     .where(and(eq(taskEvents.userId, user.id), gte(taskEvents.createdAt, recentEditsSince)))
     .orderBy(desc(taskEvents.createdAt))
-    .limit(40);
+    .limit(compact ? 15 : 40);
 
   let recentMessages: Array<InferSelectModel<typeof messages>> = [];
   if (conversationId) {
@@ -145,7 +178,7 @@ export async function loadContextData(
         ),
       )
       .orderBy(desc(messages.createdAt))
-      .limit(getEnv().CONTEXT_RECENT_MESSAGES);
+      .limit(compact ? Math.min(12, env.CONTEXT_RECENT_MESSAGES) : env.CONTEXT_RECENT_MESSAGES);
     recentMessages = rows.reverse();
   }
 
@@ -162,7 +195,12 @@ export async function loadContextData(
   };
 }
 
-export function renderContextBlocks(data: ContextData, now = new Date()): string {
+export function renderContextBlocks(
+  data: ContextData,
+  now = new Date(),
+  opts: { compact?: boolean } = {},
+): string {
+  const compact = Boolean(opts.compact);
   const lines: string[] = [];
   lines.push(`Current time: ${now.toISOString()} (user timezone: ${data.settings.timezone})`);
   lines.push(
@@ -196,7 +234,9 @@ export function renderContextBlocks(data: ContextData, now = new Date()): string
       if (t.highlighted) meta.push('highlighted');
       lines.push(`- [${t.id}] "${t.title}" (${meta.join('; ')})`);
       if (t.description.trim()) {
-        lines.push(`  description: ${truncate(t.description.trim().replace(/\s+/g, ' '), 600)}`);
+        lines.push(
+          `  description: ${truncate(t.description.trim().replace(/\s+/g, ' '), compact ? 280 : 600)}`,
+        );
       }
     }
   }
@@ -243,7 +283,7 @@ export function renderContextBlocks(data: ContextData, now = new Date()): string
   if (data.memoryRows.length > 0) {
     lines.push('\n## Condensed memory of earlier conversations');
     for (const m of data.memoryRows) {
-      lines.push(`- (${m.kind}) ${truncate(m.content, 800)}`);
+      lines.push(`- (${m.kind}) ${truncate(m.content, compact ? 500 : 900)}`);
     }
   }
   if (data.latestVibe) {
@@ -272,9 +312,12 @@ export function renderTaskContext(data: ContextData): string {
 export async function buildConversationMessages(
   user: User,
   conversationId: string | null,
+  opts: { compact?: boolean; voiceMode?: boolean } = {},
 ): Promise<OpenRouterMessage[]> {
-  const data = await loadContextData(user, conversationId);
-  const system = `${PERSONA_PROMPT}\n\n# Current context\n${renderContextBlocks(data)}`;
+  const data = await loadContextData(user, conversationId, { compact: opts.compact });
+  const system = `${PERSONA_PROMPT}\n\n${conversationStyleInstructions(data.settings, {
+    voice: opts.voiceMode,
+  })}\n\n# Current context\n${renderContextBlocks(data, new Date(), { compact: opts.compact })}`;
   const result: OpenRouterMessage[] = [{ role: 'system', content: system }];
   for (const m of data.recentMessages) {
     if (m.role === 'user' || m.role === 'assistant') {

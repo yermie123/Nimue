@@ -36,6 +36,8 @@ import com.yermie.nimue.data.RegisterRequest
 import com.yermie.nimue.data.ReminderSpecDto
 import com.yermie.nimue.data.ReviewRequest
 import com.yermie.nimue.data.ReviewResponse
+import com.yermie.nimue.data.StreamDelta
+import com.yermie.nimue.data.StreamError
 import com.yermie.nimue.data.SettingsPatchBody
 import com.yermie.nimue.data.SettingsPatchResponse
 import com.yermie.nimue.data.SettingsResponse
@@ -51,8 +53,10 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.header
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
@@ -60,6 +64,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readUTF8Line
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -279,6 +284,98 @@ class NimueApi(private val store: SessionStore) {
 
     suspend fun chat(message: String, conversationId: String?): ChatResponse =
         request(HttpMethod.Post, "/chat", encode(ChatRequest(conversationId, message)))
+
+    private suspend fun streamSse(
+        path: String,
+        bodyJson: String,
+        onEvent: (String, String) -> Unit,
+    ) {
+        val token = store.token ?: throw ApiException(401, "unauthorized", "Not signed in")
+        val base = baseUrl()
+        client.preparePost("$base/api$path") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(bodyJson)
+        }.execute { response ->
+            if (!response.status.isSuccess()) {
+                val text = response.bodyAsText()
+                val parsed = runCatching { NimueJson.decodeFromString<ApiErrorEnvelope>(text) }.getOrNull()
+                throw ApiException(
+                    response.status.value,
+                    parsed?.error?.code,
+                    parsed?.error?.message ?: "Request failed (${response.status.value})",
+                )
+            }
+            val channel = response.bodyAsChannel()
+            var eventName = "message"
+            val dataLines = mutableListOf<String>()
+            while (true) {
+                val line = channel.readUTF8Line() ?: break
+                if (line.isEmpty()) {
+                    if (dataLines.isNotEmpty()) {
+                        onEvent(eventName, dataLines.joinToString("\n"))
+                        dataLines.clear()
+                    }
+                    eventName = "message"
+                } else if (line.startsWith("event:")) {
+                    eventName = line.removePrefix("event:").trim()
+                } else if (line.startsWith("data:")) {
+                    dataLines.add(line.removePrefix("data:").trim())
+                }
+            }
+            if (dataLines.isNotEmpty()) onEvent(eventName, dataLines.joinToString("\n"))
+        }
+    }
+
+    suspend fun chatStream(
+        message: String,
+        conversationId: String?,
+        voiceMode: Boolean,
+        onDelta: (String) -> Unit,
+        onDone: (ChatResponse) -> Unit,
+    ) {
+        streamSse("/chat/stream", encode(ChatRequest(conversationId, message, voiceMode))) { event, data ->
+            when (event) {
+                "delta" -> {
+                    val delta = runCatching { NimueJson.decodeFromString<StreamDelta>(data) }.getOrNull()
+                    if (delta != null && delta.text.isNotEmpty()) onDelta(delta.text)
+                }
+                "done" -> {
+                    val payload = runCatching { NimueJson.decodeFromString<ChatResponse>(data) }.getOrNull()
+                    if (payload != null) onDone(payload)
+                }
+                "error" -> {
+                    val err = runCatching { NimueJson.decodeFromString<StreamError>(data) }.getOrNull()
+                    throw ApiException(500, err?.code, err?.message ?: "Chat stream failed")
+                }
+            }
+        }
+    }
+
+    suspend fun reviewStream(
+        scope: String,
+        conversationId: String?,
+        mode: String,
+        onDelta: (String) -> Unit,
+        onDone: (ReviewResponse) -> Unit,
+    ) {
+        streamSse("/review/stream", encode(ReviewRequest(conversationId, scope, mode))) { event, data ->
+            when (event) {
+                "delta" -> {
+                    val delta = runCatching { NimueJson.decodeFromString<StreamDelta>(data) }.getOrNull()
+                    if (delta != null && delta.text.isNotEmpty()) onDelta(delta.text)
+                }
+                "done" -> {
+                    val payload = runCatching { NimueJson.decodeFromString<ReviewResponse>(data) }.getOrNull()
+                    if (payload != null) onDone(payload)
+                }
+                "error" -> {
+                    val err = runCatching { NimueJson.decodeFromString<StreamError>(data) }.getOrNull()
+                    throw ApiException(500, err?.code, err?.message ?: "Review stream failed")
+                }
+            }
+        }
+    }
 
     suspend fun conversations(): ConversationsResponse = request(HttpMethod.Get, "/conversations")
 

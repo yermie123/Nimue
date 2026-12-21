@@ -16,6 +16,8 @@ interface SettingsDto {
   ttsInstructions: string;
   sttModel: string;
   timezone: string;
+  conversationStyle: string;
+  customInstructions: string;
   defaultReminderOffsets: number[];
   quietHours: { enabled: boolean; start: string; end: string };
   reviewSchedule: { enabled: boolean; morningTime: string; eveningTime: string };
@@ -273,8 +275,7 @@ export default function SettingsPanel(props: Props) {
     }
   }
 
-  async function saveSettings(e: Event) {
-    e.preventDefault();
+  async function saveAllSettings() {
     const s = settings();
     if (!s) return;
     setSavingSettings(true);
@@ -294,6 +295,8 @@ export default function SettingsPanel(props: Props) {
           ttsInstructions: s.ttsInstructions,
           sttModel: s.sttModel,
           timezone: s.timezone,
+          conversationStyle: s.conversationStyle,
+          customInstructions: s.customInstructions,
           defaultReminderOffsets: offsets,
           quietHours: s.quietHours,
           reviewSchedule: s.reviewSchedule,
@@ -307,6 +310,11 @@ export default function SettingsPanel(props: Props) {
     } finally {
       setSavingSettings(false);
     }
+  }
+
+  async function saveSettings(e: Event) {
+    e.preventDefault();
+    await saveAllSettings();
   }
 
   async function deleteMemory(id: string) {
@@ -654,6 +662,57 @@ export default function SettingsPanel(props: Props) {
             </form>
           )}
         </Show>
+      </div>
+
+      <div class="panel">
+        <div class="panel__header">
+          <h2 class="panel__title">Conversation style</h2>
+        </div>
+        <p class="muted small">
+          Nimue is concise and direct by default. These settings tune her style for your account
+          across chat, voice and reviews.
+        </p>
+        <Show when={settings()} fallback={<div class="empty">Loading settings…</div>}>
+          {(s) => (
+            <div class="settings-grid">
+              <label class="field">
+                <span>Style</span>
+                <select
+                  class="select"
+                  value={s().conversationStyle ?? 'concise'}
+                  onChange={(e) => update({ conversationStyle: e.currentTarget.value })}
+                >
+                  <option value="ultra_concise">Ultra concise — shortest possible answers</option>
+                  <option value="concise">Concise &amp; direct (default)</option>
+                  <option value="balanced">Balanced — a bit more detail</option>
+                  <option value="warm">Warm — friendly, still brief</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Additional style instructions</span>
+                <input
+                  class="input"
+                  value={s().customInstructions ?? ''}
+                  onInput={(e) => update({ customInstructions: e.currentTarget.value })}
+                  placeholder="e.g. Keep answers to one sentence; call me Sam; avoid slang."
+                />
+              </label>
+            </div>
+          )}
+        </Show>
+        <div class="row">
+          <button
+            class="button button--primary"
+            type="button"
+            disabled={savingSettings()}
+            onClick={() => void saveAllSettings()}
+          >
+            {savingSettings() ? 'Saving…' : 'Save settings'}
+          </button>
+          <Show when={settingsMsg()}>
+            <span class="muted small">{settingsMsg()}</span>
+          </Show>
+        </div>
       </div>
 
       <div class="panel">

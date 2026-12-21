@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -339,6 +340,8 @@ fun SettingsScreen(
                                     ttsInstructions = settings.ttsInstructions,
                                     sttModel = settings.sttModel,
                                     timezone = settings.timezone,
+                                    conversationStyle = settings.conversationStyle,
+                                    customInstructions = settings.customInstructions,
                                     defaultReminderOffsets = settings.defaultReminderOffsets,
                                     quietHours = settings.quietHours,
                                     reviewSchedule = settings.reviewSchedule,
@@ -355,6 +358,68 @@ fun SettingsScreen(
                     }
                 },
             ) { Text(if (savingSettings) "Saving…" else "Save settings") }
+        }
+
+        SectionCard(title = "Conversation style") {
+            Text(
+                "Nimue is concise and direct by default. Adjust her style for your account across chat, voice and reviews.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val styles = listOf(
+                "ultra_concise" to "Ultra concise",
+                "concise" to "Concise",
+                "balanced" to "Balanced",
+                "warm" to "Warm",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                styles.forEach { (value, label) ->
+                    FilterChip(
+                        selected = settings.conversationStyle == value,
+                        onClick = { settings = settings.copy(conversationStyle = value) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = settings.customInstructions,
+                onValueChange = { settings = settings.copy(customInstructions = it) },
+                label = { Text("Additional style instructions") },
+                placeholder = { Text("e.g. Keep answers to one sentence; call me Sam.") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                enabled = !savingSettings,
+                onClick = {
+                    savingSettings = true
+                    scope.launch {
+                        try {
+                            val res = repo.patchSettings(
+                                SettingsPatchBody(
+                                    chatModel = settings.chatModel,
+                                    ttsModel = settings.ttsModel,
+                                    ttsVoice = settings.ttsVoice,
+                                    ttsInstructions = settings.ttsInstructions,
+                                    sttModel = settings.sttModel,
+                                    timezone = settings.timezone,
+                                    conversationStyle = settings.conversationStyle,
+                                    customInstructions = settings.customInstructions,
+                                    defaultReminderOffsets = settings.defaultReminderOffsets,
+                                    quietHours = settings.quietHours,
+                                    reviewSchedule = settings.reviewSchedule,
+                                ),
+                            )
+                            settings = res.settings
+                            res.user?.let { hasKey = it.hasOpenRouterKey }
+                            onMessage("Style saved.")
+                        } catch (err: Exception) {
+                            onMessage(err.message ?: "Could not save style")
+                        } finally {
+                            savingSettings = false
+                        }
+                    }
+                },
+            ) { Text(if (savingSettings) "Saving…" else "Save style") }
         }
 
         SectionCard(title = "Categories") {

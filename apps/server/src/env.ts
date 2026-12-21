@@ -37,6 +37,9 @@ const envSchema = z.object({
   CONTEXT_CONDENSE_CHAR_THRESHOLD: z.coerce.number().int().positive().default(120000),
   CONTEXT_RECENT_MESSAGES: z.coerce.number().int().positive().default(40),
   CONTEXT_KEEP_AFTER_CONDENSE: z.coerce.number().int().positive().default(20),
+  CONTEXT_DIGEST_MIN_MESSAGES: z.coerce.number().int().positive().default(8),
+  CONTEXT_DIGEST_MIN_CHARS: z.coerce.number().int().positive().default(1200),
+  CONTEXT_DIGEST_KEEP_MESSAGES: z.coerce.number().int().positive().default(4),
 });
 
 export type Env = z.infer<typeof envSchema>;

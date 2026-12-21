@@ -30,6 +30,8 @@ describe('user settings schema', () => {
     });
     expect(settings.timezone).toBe('UTC');
     expect(settings.ttsVoice).toBe('Leda');
+    expect(settings.conversationStyle).toBe('concise');
+    expect(settings.customInstructions).toBe('');
     expect(settings.quietHours.enabled).toBe(false);
     expect(settings.defaultReminderOffsets).toEqual([0, 10, 60, 1440]);
   });

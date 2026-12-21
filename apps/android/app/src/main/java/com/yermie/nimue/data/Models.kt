@@ -41,6 +41,8 @@ data class UserSettingsDto(
     val ttsInstructions: String = "Speak with a natural British accent.",
     val sttModel: String = "qwen/qwen-audio-3.1-asr-flash",
     val timezone: String = "UTC",
+    val conversationStyle: String = "concise",
+    val customInstructions: String = "",
     val defaultReminderOffsets: List<Int> = listOf(0, 10, 60, 1440),
     val quietHours: QuietHoursDto = QuietHoursDto(),
     val reviewSchedule: ReviewScheduleDto = ReviewScheduleDto(),
@@ -99,6 +101,8 @@ data class SettingsPatchBody(
     val ttsInstructions: String? = null,
     val sttModel: String? = null,
     val timezone: String? = null,
+    val conversationStyle: String? = null,
+    val customInstructions: String? = null,
     val defaultReminderOffsets: List<Int>? = null,
     val quietHours: QuietHoursDto? = null,
     val reviewSchedule: ReviewScheduleDto? = null,
@@ -309,7 +313,11 @@ data class CaptureResponse(
 )
 
 @Serializable
-data class ChatRequest(val conversationId: String? = null, val message: String)
+data class ChatRequest(
+    val conversationId: String? = null,
+    val message: String,
+    val voiceMode: Boolean = false,
+)
 
 @Serializable
 data class MessageDto(
@@ -355,10 +363,21 @@ data class ConversationsResponse(val conversations: List<ConversationDto> = empt
 data class ConversationMessagesResponse(
     val conversation: ConversationDto? = null,
     val messages: List<MessageDto> = emptyList(),
+    val memories: List<MemoryDto> = emptyList(),
 )
 
 @Serializable
-data class ReviewRequest(val conversationId: String? = null, val scope: String = "today")
+data class StreamDelta(val text: String = "")
+
+@Serializable
+data class StreamError(val code: String? = null, val message: String? = null)
+
+@Serializable
+data class ReviewRequest(
+    val conversationId: String? = null,
+    val scope: String = "today",
+    val mode: String = "full",
+)
 
 @Serializable
 data class ReviewResponse(

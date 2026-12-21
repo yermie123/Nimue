@@ -1038,3 +1038,187 @@ textarea {
     transform: rotate(360deg);
   }
 }
+
+/* ---------- Home actions ---------- */
+.home-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.home-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  text-align: left;
+  padding: 0.95rem 1.05rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    transform 0.1s ease,
+    background 0.15s ease;
+
+  &:hover {
+    border-color: var(--accent);
+    background: rgba(139, 157, 255, 0.1);
+  }
+  &:active {
+    transform: translateY(1px);
+  }
+  &--primary {
+    border-color: rgba(139, 157, 255, 0.55);
+    background: linear-gradient(135deg, rgba(111, 131, 255, 0.28), rgba(154, 111, 255, 0.2));
+    box-shadow: 0 10px 28px rgba(111, 131, 255, 0.18);
+  }
+  &__title {
+    font-weight: 650;
+    font-size: 1rem;
+  }
+  &__subtitle {
+    font-size: 0.82rem;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+}
+
+/* ---------- Voice modal ---------- */
+.voice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background:
+    radial-gradient(700px 500px at 50% 20%, rgba(111, 131, 255, 0.25), transparent 65%),
+    rgba(6, 8, 18, 0.94);
+  backdrop-filter: blur(16px);
+}
+
+.voice-panel {
+  width: min(430px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+  text-align: center;
+}
+
+.voice-brand {
+  margin-bottom: 0;
+}
+
+.voice-mode {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.voice-orb {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  margin: 0.7rem 0;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+
+  &__ring,
+  &__inner {
+    position: absolute;
+    border-radius: 50%;
+  }
+  &__ring {
+    inset: 0;
+    border: 1px solid rgba(139, 157, 255, 0.45);
+    background: radial-gradient(circle, rgba(139, 157, 255, 0.22), transparent 70%);
+  }
+  &__inner {
+    width: 76px;
+    height: 76px;
+    background: linear-gradient(135deg, var(--accent-strong), #9a6fff);
+    box-shadow: 0 14px 40px rgba(111, 131, 255, 0.45);
+    transition: transform 0.2s ease;
+  }
+  &--listening &__ring {
+    animation: voice-pulse 1.6s ease-in-out infinite;
+  }
+  &--listening &__inner {
+    transform: scale(1.08);
+  }
+  &--thinking &__ring {
+    animation: voice-pulse 1s ease-in-out infinite;
+    border-style: dashed;
+  }
+  &--speaking &__ring {
+    animation: voice-pulse 0.8s ease-in-out infinite;
+    background: radial-gradient(circle, rgba(105, 215, 166, 0.28), transparent 70%);
+    border-color: rgba(105, 215, 166, 0.6);
+  }
+  &--speaking &__inner {
+    background: linear-gradient(135deg, #56c79a, #69d7a6);
+  }
+}
+
+@keyframes voice-pulse {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.voice-status {
+  font-size: 1.1rem;
+  font-weight: 600;
+  min-height: 1.6rem;
+}
+
+.voice-hint {
+  font-size: 0.82rem;
+  color: var(--muted);
+  max-width: 320px;
+}
+
+.voice-error {
+  max-width: 340px;
+}
+
+/* ---------- Memory note in chat ---------- */
+.memory-note {
+  margin-bottom: 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(139, 157, 255, 0.06);
+  font-size: 0.8rem;
+  color: var(--muted);
+
+  summary {
+    cursor: pointer;
+    color: var(--muted);
+  }
+  &__item {
+    margin-top: 0.4rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--border);
+    color: var(--text);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+}

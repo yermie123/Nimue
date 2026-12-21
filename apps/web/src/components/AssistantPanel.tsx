@@ -5,6 +5,15 @@ import type { PublicUser } from './AppShell';
 interface Props {
   version: number;
   user: PublicUser | null;
+  conversationId: string | null;
+  onConversationChange: (id: string | null) => void;
+}
+
+interface MemoryDto {
+  id: string;
+  kind: string;
+  content: string;
+  createdAt: string;
 }
 
 interface MessageDto {
@@ -31,8 +40,10 @@ interface ConversationSummary {
 
 export default function AssistantPanel(props: Props) {
   const [conversations, setConversations] = createSignal<ConversationSummary[]>([]);
-  const [activeId, setActiveId] = createSignal<string | null>(null);
   const [messages, setMessages] = createSignal<MessageDto[]>([]);
+  const [memories, setMemories] = createSignal<MemoryDto[]>([]);
+  const activeId = () => props.conversationId;
+  const setActiveId = (id: string | null) => props.onConversationChange(id);
   const [pending, setPending] = createSignal<PendingActionDto[]>([]);
   const [input, setInput] = createSignal('');
   const [sending, setSending] = createSignal(false);
@@ -84,12 +95,16 @@ export default function AssistantPanel(props: Props) {
   async function loadMessages(id: string | null) {
     if (!id) {
       setMessages([]);
+      setMemories([]);
       return;
     }
     setLoadingMsgs(true);
     try {
-      const res = await api<{ messages: MessageDto[] }>(`/conversations/${id}`);
+      const res = await api<{ messages: MessageDto[]; memories?: MemoryDto[] }>(
+        `/conversations/${id}`,
+      );
       setMessages(res.messages.filter((m) => m.role === 'user' || m.role === 'assistant'));
+      setMemories(res.memories ?? []);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -265,6 +280,20 @@ export default function AssistantPanel(props: Props) {
         </Show>
 
         <div class="chat-scroll">
+          <Show when={memories().length > 0}>
+            <details class="memory-note">
+              <summary>
+                Nimue condensed earlier messages in this chat into memory ({memories().length})
+              </summary>
+              <For each={memories()}>
+                {(memory) => (
+                  <div class="memory-note__item">
+                    <span class="badge">{memory.kind}</span> {memory.content}
+                  </div>
+                )}
+              </For>
+            </details>
+          </Show>
           <Show when={!loadingMsgs()} fallback={<div class="empty">Loading…</div>}>
             <Show
               when={messages().length > 0}

@@ -68,6 +68,8 @@ fun AppRoot(
     var selectedTab by remember { mutableStateOf(Tabs.Tasks) }
     var syncTick by remember { mutableIntStateOf(0) }
     var syncing by remember { mutableStateOf(false) }
+    var activeConversationId by remember { mutableStateOf<String?>(null) }
+    var voiceMode by remember { mutableStateOf<String?>(null) }
 
     fun runSync(showErrors: Boolean = true) {
         if (syncing) return
@@ -120,6 +122,23 @@ fun AppRoot(
         return
     }
 
+    val currentVoiceMode = voiceMode
+    if (currentVoiceMode != null) {
+        VoiceSessionScreen(
+            mode = currentVoiceMode,
+            initialConversationId = activeConversationId,
+            onConversationChange = { activeConversationId = it },
+            onClose = {
+                voiceMode = null
+                syncTick += 1
+            },
+            onMessage = { msg ->
+                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+            },
+        )
+        return
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -164,6 +183,7 @@ fun AppRoot(
                     onCaptureConsumed = onCaptureConsumed,
                     sharedText = sharedText,
                     onSharedTextConsumed = onSharedTextConsumed,
+                    onOpenVoice = { mode -> voiceMode = mode },
                     onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
                 )
 
@@ -179,6 +199,8 @@ fun AppRoot(
 
                 Tabs.Assistant -> AssistantScreen(
                     syncTick = syncTick,
+                    conversationId = activeConversationId,
+                    onConversationChange = { activeConversationId = it },
                     onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
                 )
 

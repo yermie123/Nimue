@@ -139,6 +139,165 @@ export async function callChat(opts: ChatOptions): Promise<ChatResult> {
   }
 }
 
+export type ChatStreamEvent =
+  { type: 'delta'; text: string } | { type: 'done'; result: ChatResult };
+
+export async function* callChatStream(
+  opts: ChatOptions,
+): AsyncGenerator<ChatStreamEvent, void, unknown> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 120_000);
+  try {
+    const body: Record<string, unknown> = {
+      model: opts.model,
+      messages: opts.messages,
+      stream: true,
+    };
+    if (opts.tools && opts.tools.length > 0) {
+      body.tools = opts.tools;
+      body.tool_choice = opts.toolChoice ?? 'auto';
+    }
+    if (opts.maxTokens) body.max_tokens = opts.maxTokens;
+    if (opts.temperature != null) body.temperature = opts.temperature;
+
+    const response = await openRouterFetch(
+      '/chat/completions',
+      { method: 'POST', body: JSON.stringify(body), signal: controller.signal },
+      opts.apiKey,
+    );
+
+    const reader = response.body?.getReader();
+    let content = '';
+    let model = opts.model;
+    let generationId: string | null = response.headers.get('X-Generation-Id');
+    let promptTokens = 0;
+    let completionTokens = 0;
+    let costUsd: number | null = null;
+    const toolCalls = new Map<number, { id: string; name: string; arguments: string }>();
+
+    if (reader) {
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finished = false;
+      while (!finished) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newlineIndex: number;
+        while ((newlineIndex = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, newlineIndex).trim();
+          buffer = buffer.slice(newlineIndex + 1);
+          if (!line || line.startsWith(':') || !line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (data === '[DONE]') {
+            finished = true;
+            break;
+          }
+          let chunk: {
+            id?: string;
+            model?: string;
+            usage?: {
+              prompt_tokens?: number;
+              completion_tokens?: number;
+              cost?: number;
+            };
+            choices?: Array<{
+              delta?: {
+                content?: string | null;
+                tool_calls?: Array<{
+                  index?: number;
+                  id?: string;
+                  function?: { name?: string; arguments?: string };
+                }>;
+              };
+            }>;
+          };
+          try {
+            chunk = JSON.parse(data);
+          } catch {
+            continue;
+          }
+          if (chunk.model) model = chunk.model;
+          if (chunk.id) generationId = chunk.id;
+          if (chunk.usage) {
+            promptTokens = chunk.usage.prompt_tokens ?? promptTokens;
+            completionTokens = chunk.usage.completion_tokens ?? completionTokens;
+            if (typeof chunk.usage.cost === 'number') costUsd = chunk.usage.cost;
+          }
+          const delta = chunk.choices?.[0]?.delta;
+          if (delta?.content) {
+            content += delta.content;
+            yield { type: 'delta', text: delta.content };
+          }
+          if (Array.isArray(delta?.tool_calls)) {
+            for (const tc of delta.tool_calls) {
+              const index = typeof tc.index === 'number' ? tc.index : 0;
+              const existing = toolCalls.get(index) ?? { id: '', name: '', arguments: '' };
+              if (tc.id) existing.id = tc.id;
+              if (tc.function?.name) existing.name += tc.function.name;
+              if (tc.function?.arguments) existing.arguments += tc.function.arguments;
+              toolCalls.set(index, existing);
+            }
+          }
+        }
+      }
+    } else {
+      const json = (await response.json()) as {
+        model?: string;
+        id?: string;
+        choices?: Array<{
+          message?: { content?: string | null; tool_calls?: OpenRouterToolCall[] };
+        }>;
+        usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
+      };
+      const message = json.choices?.[0]?.message;
+      content = message?.content ?? '';
+      if (content) yield { type: 'delta', text: content };
+      if (message?.tool_calls) {
+        message.tool_calls.forEach((tc, index) =>
+          toolCalls.set(index, {
+            id: tc.id,
+            name: tc.function.name,
+            arguments: tc.function.arguments,
+          }),
+        );
+      }
+      model = json.model ?? model;
+      generationId = json.id ?? generationId;
+      promptTokens = json.usage?.prompt_tokens ?? 0;
+      completionTokens = json.usage?.completion_tokens ?? 0;
+      costUsd = typeof json.usage?.cost === 'number' ? json.usage.cost : null;
+    }
+
+    if (promptTokens === 0 && completionTokens === 0) {
+      promptTokens = Math.ceil(JSON.stringify(opts.messages).length / 4);
+      completionTokens = Math.ceil(content.length / 4);
+    }
+
+    const calls: OpenRouterToolCall[] = [...toolCalls.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, tc], index) => ({
+        id: tc.id || `call_${index}_${Date.now()}`,
+        type: 'function' as const,
+        function: { name: tc.name, arguments: tc.arguments || '{}' },
+      }))
+      .filter((c) => c.function.name.length > 0);
+
+    yield {
+      type: 'done',
+      result: {
+        content,
+        toolCalls: calls,
+        usage: { promptTokens, completionTokens, costUsd },
+        model,
+        generationId,
+      },
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export interface TtsOptions {
   apiKey: string;
   model: string;
