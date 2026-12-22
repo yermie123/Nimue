@@ -258,6 +258,22 @@ class NimueApi(private val store: SessionStore) {
     suspend fun createEvent(body: CreateEventBody): EventResponse =
         request(HttpMethod.Post, "/events", encode(body))
 
+    suspend fun updateEvent(id: String, body: CreateEventBody): EventResponse {
+        val obj = buildJsonObject {
+            put("title", body.title)
+            put("description", body.description)
+            put("location", body.location?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("startsAt", body.startsAt)
+            put("endsAt", body.endsAt?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("allDay", body.allDay)
+            put("categoryId", body.categoryId?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("recurrenceRule", body.recurrenceRule?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("recurrenceTimezone", body.recurrenceTimezone?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("reminderSpec", NimueJson.encodeToJsonElement<List<ReminderSpecDto>>(body.reminderSpec))
+        }
+        return request(HttpMethod.Patch, "/events/$id", obj.toString())
+    }
+
     suspend fun deleteEvent(id: String) {
         request<JsonElement>(HttpMethod.Delete, "/events/$id")
     }

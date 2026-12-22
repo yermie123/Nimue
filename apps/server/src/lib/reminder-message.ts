@@ -8,18 +8,19 @@ import { recordUsage } from './usage.js';
 export function fallbackReminderMessage(title: string, when?: Date | null): string {
   if (when) {
     const time = when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    return `Just a nudge: ${title} at ${time}.`;
+    return `A gentle reminder from Nimue: “${title}” is coming up at ${time}. I’m here if you need a hand — take it one step at a time.`;
   }
-  return `Just a nudge: ${title}.`;
+  return `A gentle reminder from Nimue: “${title}” is on your list. Whenever you’re ready, I’m here to help you through it.`;
 }
 
-const REMINDER_SYSTEM_PROMPT = `You are Nimue, a gentle personal assistant.
-Write ONE short notification message (max 140 characters) reminding the user about an item.
+const REMINDER_SYSTEM_PROMPT = `You are Nimue, a warm and caring personal assistant and secretary.
+Write a notification message of one or two kind, thoughtful sentences (aim for 140-220 characters, never more than 300 characters) reminding the user about an item.
+Write as a caring secretary who knows the user well: calm, supportive, practical, and never guilt-tripping or bossy. Mention the item's title, and include the time if one is given.
 Match the emotional tone of the user's recent conversation:
 - if they seem stressed, anxious, or panicking: calm, grounding, reassuring, low-pressure
 - if they seem upbeat: warm and encouraging
 - if they seem tired or low: gentle and kind
-Do not add quotes, prefixes, or emojis unless the user uses emojis. Never guilt-trip the user.`;
+Keep it natural and human, not templated. Do not add quotes, prefixes, or emojis unless the user uses emojis.`;
 
 export async function generateReminderMessage(
   userId: string,
@@ -67,7 +68,7 @@ export async function generateReminderMessage(
       { role: 'system', content: REMINDER_SYSTEM_PROMPT },
       { role: 'user', content: prompt },
     ],
-    maxTokens: 80,
+    maxTokens: 180,
     temperature: 0.7,
     timeoutMs: 30_000,
   });
@@ -84,7 +85,7 @@ export async function generateReminderMessage(
   const text = result.content
     .trim()
     .replace(/^["'“”]+|["'“”]+$/g, '')
-    .slice(0, 200);
+    .slice(0, 300);
   return text || null;
 }
 

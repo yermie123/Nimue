@@ -423,6 +423,13 @@ class NimueRepository private constructor(context: Context) {
         return res
     }
 
+    suspend fun updateEvent(id: String, body: CreateEventBody): EventResponse {
+        val res = api.updateEvent(id, body)
+        eventDao.upsert(res.event.toEntity())
+        afterLocalChange()
+        return res
+    }
+
     suspend fun deleteEvent(id: String) {
         api.deleteEvent(id)
         val existing = eventDao.getAll().firstOrNull { it.id == id }

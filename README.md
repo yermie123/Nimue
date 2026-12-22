@@ -357,18 +357,21 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
   (default Gemini 3.8 Flash Lite TTS, `Leda`, British accent) and returns WAV bytes. Clients play
   sentence chunks as they arrive (MediaPlayer queue on Android; HTMLAudio queue on web).
 - **Reminders**: tasks and events carry `reminder_spec` (relative offsets or absolute times). The
-  server pre-generates a short `reminder_message` in the tone of the most recent conversation (e.g.
-  calming if the user seems panicked; uses the latest `vibe` memory and recent messages). Android
-  schedules local notifications via AlarmManager (exact when permitted), reschedules on boot/time
-  changes/sync, and respects optional quiet hours.
+  server pre-generates a warm, caring secretary-style `reminder_message` (one or two sentences,
+  ~140–220 characters, longer than a terse nudge) in the tone of the most recent conversation
+  (e.g. calming if the user seems panicked; uses the latest `vibe` memory and recent messages), with
+  a caring fallback template. Android schedules local notifications via AlarmManager (exact when
+  permitted), reschedules on boot/time changes/sync, and respects optional quiet hours.
 
 ### Calendar
 
 - Custom in-app/web/widget calendar only (no external calendar integrations yet).
 - **Standalone events** (meetings/appointments) live in their own `events` table with
   title, description, location, start/end, all-day, category, recurrence and reminders.
-- The calendar view aggregates events, tasks with scheduled/due dates, and is available in the web
-  app and Android. Tasks remain in their own list; events only appear on the calendar.
+- The calendar view aggregates events and tasks with scheduled/due dates. In the Android app the
+  calendar has month (default) and week views with soft event/task dots on days (larger dots in the
+  week view), and tapping a task or event in the selected day opens the editor for it. Tasks remain
+  in their own list; events only appear on the calendar.
 
 ### Android specifics
 

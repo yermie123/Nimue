@@ -3,11 +3,13 @@ package com.yermie.nimue.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -112,167 +114,172 @@ fun TasksScreen(
             .thenBy { it.dueAt ?: it.scheduledStart ?: "9999" },
     )
 
-    Column(
-        Modifier.fillMaxSize().padding(12.dp),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().imePadding(),
+        contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        SectionCard(title = "Home") {
+        item {
+            SectionCard(title = "Home") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        onClick = { onOpenVoice("voice") },
+                    ) { Text("Talk") }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        onClick = { onOpenVoice("review") },
+                    ) { Text("Review") }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Capture") {
+                Text(
+                    "Tell Nimue anything — she files it as a task or saves it to Clarify.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = captureText,
+                    onValueChange = { captureText = it },
+                    placeholder = { Text("e.g. call the dentist tomorrow at 10am") },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        enabled = captureText.isNotBlank() && !capturing,
+                        onClick = {
+                            capturing = true
+                            scope.launch {
+                                try {
+                                    val res = repo.capture(captureText.trim(), mode = "auto", source = "manual")
+                                    captureText = ""
+                                    if (res.kind == "task" && res.task != null) {
+                                        onMessage("Added task “${res.task.title}”.")
+                                    } else {
+                                        onMessage("Saved to Clarify for your next conversation.")
+                                    }
+                                } catch (err: Exception) {
+                                    onMessage(err.message ?: "Capture failed")
+                                } finally {
+                                    capturing = false
+                                }
+                            }
+                        },
+                    ) { Text(if (capturing) "Thinking…" else "Capture") }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        enabled = captureText.isNotBlank() && !capturing,
+                        onClick = {
+                            capturing = true
+                            scope.launch {
+                                try {
+                                    repo.capture(captureText.trim(), mode = "clarify", source = "manual")
+                                    captureText = ""
+                                    onMessage("Saved to Clarify.")
+                                } catch (err: Exception) {
+                                    onMessage(err.message ?: "Capture failed")
+                                } finally {
+                                    capturing = false
+                                }
+                            }
+                        },
+                    ) { Text("To Clarify") }
+                }
+            }
+        }
+
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf("Open", "Done", "All").forEach { option ->
+                    FilterChip(
+                        selected = filter == option,
+                        onClick = { filter = option },
+                        label = { Text(option) },
+                    )
+                }
+            }
+        }
+
+        item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(
+                OutlinedTextField(
+                    value = newTitle,
+                    onValueChange = { newTitle = it },
+                    placeholder = { Text("Quick task title…") },
+                    singleLine = true,
                     modifier = Modifier.weight(1f),
-                    onClick = { onOpenVoice("voice") },
-                ) {
-                    Column {
-                        Text("Talk to Nimue", fontWeight = FontWeight.SemiBold)
-                        Text("Just speak — no typing", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                OutlinedButton(
-                    modifier = Modifier.weight(1f),
-                    onClick = { onOpenVoice("review") },
-                ) {
-                    Column {
-                        Text("Quick review / meeting", fontWeight = FontWeight.SemiBold)
-                        Text("Brief task + Clarify check-in", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-
-        SectionCard(title = "Capture") {
-            Text(
-                "Tell Nimue anything — she files it as a task or saves it to Clarify.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedTextField(
-                value = captureText,
-                onValueChange = { captureText = it },
-                placeholder = { Text("e.g. call the dentist tomorrow at 10am") },
-                modifier = Modifier.fillMaxWidth(),
-                maxLines = 3,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = captureText.isNotBlank() && !capturing,
-                    onClick = {
-                        capturing = true
-                        scope.launch {
-                            try {
-                                val res = repo.capture(captureText.trim(), mode = "auto", source = "manual")
-                                captureText = ""
-                                if (res.kind == "task" && res.task != null) {
-                                    onMessage("Added task “${res.task.title}”.")
-                                } else {
-                                    onMessage("Saved to Clarify for your next conversation.")
-                                }
-                            } catch (err: Exception) {
-                                onMessage(err.message ?: "Capture failed")
-                            } finally {
-                                capturing = false
-                            }
-                        }
-                    },
-                ) { Text(if (capturing) "Thinking…" else "Capture") }
-                OutlinedButton(
-                    enabled = captureText.isNotBlank() && !capturing,
-                    onClick = {
-                        capturing = true
-                        scope.launch {
-                            try {
-                                repo.capture(captureText.trim(), mode = "clarify", source = "manual")
-                                captureText = ""
-                                onMessage("Saved to Clarify.")
-                            } catch (err: Exception) {
-                                onMessage(err.message ?: "Capture failed")
-                            } finally {
-                                capturing = false
-                            }
-                        }
-                    },
-                ) { Text("To Clarify") }
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf("Open", "Done", "All").forEach { option ->
-                FilterChip(
-                    selected = filter == option,
-                    onClick = { filter = option },
-                    label = { Text(option) },
                 )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = newTitle,
-                onValueChange = { newTitle = it },
-                placeholder = { Text("Quick task title…") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            Button(
-                enabled = newTitle.isNotBlank(),
-                onClick = {
-                    val title = newTitle.trim()
-                    newTitle = ""
-                    scope.launch {
-                        try {
-                            repo.createTask(title)
-                            onMessage("Task added.")
-                        } catch (err: Exception) {
-                            onMessage(err.message ?: "Could not add task")
+                Button(
+                    modifier = Modifier.height(56.dp),
+                    enabled = newTitle.isNotBlank(),
+                    onClick = {
+                        val title = newTitle.trim()
+                        newTitle = ""
+                        scope.launch {
+                            try {
+                                repo.createTask(title)
+                                onMessage("Task added.")
+                            } catch (err: Exception) {
+                                onMessage(err.message ?: "Could not add task")
+                            }
                         }
-                    }
-                },
-            ) { Text("Add") }
+                    },
+                ) { Text("Add") }
+            }
         }
 
         if (filtered.isEmpty()) {
-            Text(
-                "No tasks here yet.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(24.dp),
-            )
+            item {
+                Text(
+                    "No tasks here yet.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
+            }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(filtered, key = { it.id }) { task ->
-                    TaskRow(
-                        task = task,
-                        category = categories.firstOrNull { it.id == task.categoryId },
-                        onToggleDone = {
-                            scope.launch {
-                                try {
-                                    if (task.status == "done") repo.reopenTask(task.toDto())
-                                    else repo.completeTask(task.toDto())
-                                } catch (err: Exception) {
-                                    onMessage(err.message ?: "Could not update task")
-                                }
+            items(filtered, key = { it.id }) { task ->
+                TaskRow(
+                    task = task,
+                    category = categories.firstOrNull { it.id == task.categoryId },
+                    onToggleDone = {
+                        scope.launch {
+                            try {
+                                if (task.status == "done") repo.reopenTask(task.toDto())
+                                else repo.completeTask(task.toDto())
+                            } catch (err: Exception) {
+                                onMessage(err.message ?: "Could not update task")
                             }
-                        },
-                        onToggleStar = {
-                            scope.launch {
-                                try {
-                                    repo.toggleHighlight(task.toDto())
-                                } catch (err: Exception) {
-                                    onMessage(err.message ?: "Could not update task")
-                                }
+                        }
+                    },
+                    onToggleStar = {
+                        scope.launch {
+                            try {
+                                repo.toggleHighlight(task.toDto())
+                            } catch (err: Exception) {
+                                onMessage(err.message ?: "Could not update task")
                             }
-                        },
-                        onEdit = { editing = task },
-                    )
-                }
+                        }
+                    },
+                    onEdit = { editing = task },
+                )
             }
         }
     }
@@ -370,7 +377,7 @@ private fun TaskRow(
 }
 
 @Composable
-private fun TaskEditDialog(
+fun TaskEditDialog(
     task: TaskEntity,
     categories: List<CategoryEntity>,
     onDismiss: () -> Unit,
@@ -515,9 +522,16 @@ private fun TaskEditDialog(
                             tint = MaterialTheme.colorScheme.error,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f).height(48.dp),
+                            onClick = onDismiss,
+                        ) { Text("Cancel") }
                         Button(
+                            modifier = Modifier.weight(1f).height(48.dp),
                             enabled = title.isNotBlank(),
                             onClick = {
                                 val existing = dto.reminderSpec

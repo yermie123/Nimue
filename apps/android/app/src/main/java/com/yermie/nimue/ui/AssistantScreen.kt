@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -29,6 +31,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -185,7 +188,7 @@ fun AssistantScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().padding(12.dp),
+        Modifier.fillMaxSize().imePadding().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -352,30 +355,39 @@ fun AssistantScreen(
             ) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Awaiting confirmation: ${action.summary}", style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            scope.launch {
-                                try {
-                                    repo.confirmAction(action.id)
-                                    loadPending()
-                                    loadMessages(activeId)
-                                    onMessage("Confirmed.")
-                                } catch (err: Exception) {
-                                    onMessage(err.message ?: "Could not confirm")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        repo.confirmAction(action.id)
+                                        loadPending()
+                                        loadMessages(activeId)
+                                        onMessage("Confirmed.")
+                                    } catch (err: Exception) {
+                                        onMessage(err.message ?: "Could not confirm")
+                                    }
                                 }
-                            }
-                        }) { Text("Confirm") }
-                        TextButton(onClick = {
-                            scope.launch {
-                                try {
-                                    repo.rejectAction(action.id)
-                                    loadPending()
-                                    onMessage("Rejected.")
-                                } catch (err: Exception) {
-                                    onMessage(err.message ?: "Could not reject")
+                            },
+                        ) { Text("Confirm") }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        repo.rejectAction(action.id)
+                                        loadPending()
+                                        onMessage("Rejected.")
+                                    } catch (err: Exception) {
+                                        onMessage(err.message ?: "Could not reject")
+                                    }
                                 }
-                            }
-                        }) { Text("Reject") }
+                            },
+                        ) { Text("Reject") }
                     }
                 }
             }

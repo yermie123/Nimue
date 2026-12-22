@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
@@ -224,6 +225,30 @@ class VoiceSessionController(
     private var streamJob: Job? = null
     private var turnId = 0
     private var closed = false
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private var mutedForSpeech = false
+
+    private fun muteBeeps() {
+        if (mutedForSpeech) return
+        val manager = audioManager ?: return
+        runCatching {
+            manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+            manager.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_MUTE, 0)
+            manager.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_MUTE, 0)
+            mutedForSpeech = true
+        }
+    }
+
+    private fun restoreVolume() {
+        if (!mutedForSpeech) return
+        mutedForSpeech = false
+        val manager = audioManager ?: return
+        runCatching {
+            manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+            manager.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_UNMUTE, 0)
+            manager.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0)
+        }
+    }
 
     fun start(mode: String) {
         if (mode == "review") runReview() else beginListening()
@@ -236,6 +261,7 @@ class VoiceSessionController(
             runCatching { rec.cancel() }
             runCatching { rec.destroy() }
         }
+        restoreVolume()
     }
 
     private fun stopTurn() {
@@ -260,6 +286,9 @@ class VoiceSessionController(
         onError(null)
         onPhase("listening")
         onStatus("Listening…")
+        // Mute media/notification streams while the recognizer is active so its
+        // start/end beeps don't play during a voice conversation.
+        muteBeeps()
         val rec = if (Build.VERSION.SDK_INT >= 31 &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         ) {
@@ -289,6 +318,7 @@ class VoiceSessionController(
             override fun onError(error: Int) {
                 if (recognizer === rec) recognizer = null
                 runCatching { rec.destroy() }
+                restoreVolume()
                 if (closed) return
                 val message = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
@@ -309,6 +339,7 @@ class VoiceSessionController(
             override fun onResults(results: Bundle?) {
                 if (recognizer === rec) recognizer = null
                 runCatching { rec.destroy() }
+                restoreVolume()
                 if (closed) return
                 val text = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)

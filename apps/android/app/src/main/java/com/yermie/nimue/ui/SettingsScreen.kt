@@ -2,9 +2,11 @@ package com.yermie.nimue.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -96,14 +98,23 @@ fun SettingsScreen(
         SectionCard(title = "Account") {
             Text("Server: ${repo.store.serverUrl ?: "—"}", style = MaterialTheme.typography.bodySmall)
             Text("Signed in as: ${repo.store.userEmail ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onSyncRequested() }) { Text("Reload / sync now") }
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        runCatching { repo.logout() }
-                        onSignedOut()
-                    }
-                }) { Text("Sign out") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    onClick = { onSyncRequested() },
+                ) { Text("Reload / sync now") }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    onClick = {
+                        scope.launch {
+                            runCatching { repo.logout() }
+                            onSignedOut()
+                        }
+                    },
+                ) { Text("Sign out") }
             }
         }
 
@@ -122,8 +133,13 @@ fun SettingsScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Button(
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     enabled = !updateBusy && updateRepo.isNotBlank(),
                     onClick = {
                         updateBusy = true
@@ -150,6 +166,8 @@ fun SettingsScreen(
                 val info = updateInfo
                 if (info != null) {
                     Button(
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         enabled = !updateBusy,
                         onClick = {
                             updateBusy = true
@@ -209,8 +227,13 @@ fun SettingsScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Button(
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     enabled = keyInput.isNotBlank() && !savingKey,
                     onClick = {
                         savingKey = true
@@ -233,6 +256,8 @@ fun SettingsScreen(
                     },
                 ) { Text("Save key") }
                 OutlinedButton(
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     enabled = hasKey && !verifying,
                     onClick = {
                         verifying = true
@@ -251,6 +276,8 @@ fun SettingsScreen(
                     },
                 ) { Text("Verify key") }
                 OutlinedButton(
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     enabled = hasKey && !savingKey,
                     onClick = {
                         savingKey = true
@@ -465,6 +492,7 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Button(
+                    modifier = Modifier.height(56.dp),
                     enabled = newCategoryName.isNotBlank(),
                     onClick = {
                         val name = newCategoryName.trim()
@@ -540,8 +568,13 @@ fun SettingsScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedButton(
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     enabled = password.isNotBlank() && !dangerBusy,
                     onClick = {
                         dangerBusy = true
@@ -562,6 +595,8 @@ fun SettingsScreen(
                     },
                 ) { Text("Condense now") }
                 OutlinedButton(
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     enabled = password.isNotBlank() && !dangerBusy,
                     onClick = {
                         dangerBusy = true

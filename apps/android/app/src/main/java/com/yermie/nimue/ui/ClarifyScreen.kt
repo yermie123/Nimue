@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -67,6 +68,7 @@ fun ClarifyScreen(
                     singleLine = true,
                 )
                 Button(
+                    modifier = Modifier.height(56.dp),
                     enabled = newText.isNotBlank(),
                     onClick = {
                         val text = newText.trim()
@@ -111,9 +113,16 @@ fun ClarifyScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { promoting = item }) { Text("Promote to task") }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                modifier = Modifier.weight(1f).height(44.dp),
+                                onClick = { promoting = item },
+                            ) { Text("Promote to task") }
                             OutlinedButton(
+                                modifier = Modifier.weight(1f).height(44.dp),
                                 onClick = {
                                     scope.launch {
                                         try {
@@ -195,10 +204,14 @@ fun ClarifyScreen(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        TextButton(onClick = { promoting = null }) { Text("Cancel") }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f).height(48.dp),
+                            onClick = { promoting = null },
+                        ) { Text("Cancel") }
                         Button(
+                            modifier = Modifier.weight(1f).height(48.dp),
                             enabled = title.isNotBlank(),
                             onClick = {
                                 val taskTitle = title.trim()
