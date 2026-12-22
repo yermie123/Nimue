@@ -325,6 +325,11 @@ class NimueRepository private constructor(context: Context) {
         updateTask(task, toUpdateBody(task, highlightedOverride = !task.highlighted))
     }
 
+    suspend fun completeTaskById(taskId: String) {
+        val task = taskDao.getById(taskId) ?: return
+        completeTask(task.toDto())
+    }
+
     suspend fun completeTask(task: TaskDto) {
         val nowIso = Instant.now().toString()
         val optimistic = if (task.recurrenceRule != null) {

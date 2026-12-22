@@ -28,6 +28,13 @@ interface TaskDao {
     )
     suspend fun widgetTasks(): List<TaskEntity>
 
+    @Query(
+        "SELECT * FROM tasks WHERE deletedAt IS NULL AND status = 'todo' AND " +
+            "((dueAt IS NOT NULL AND dueAt < :endOfDay) OR (scheduledStart IS NOT NULL AND scheduledStart < :endOfDay)) " +
+            "ORDER BY highlighted DESC, dueAt ASC, scheduledStart ASC LIMIT 12",
+    )
+    suspend fun widgetTodayTasks(endOfDay: String): List<TaskEntity>
+
     @Query("SELECT * FROM tasks WHERE deletedAt IS NULL")
     suspend fun getAll(): List<TaskEntity>
 
@@ -73,6 +80,12 @@ interface EventDao {
     @Query("SELECT * FROM events WHERE deletedAt IS NULL")
     suspend fun getAll(): List<EventEntity>
 
+    @Query(
+        "SELECT * FROM events WHERE deletedAt IS NULL AND startsAt >= :startOfDay AND startsAt < :endOfDay " +
+            "ORDER BY startsAt ASC LIMIT 10",
+    )
+    suspend fun widgetTodayEvents(startOfDay: String, endOfDay: String): List<EventEntity>
+
     @Upsert
     suspend fun upsertAll(list: List<EventEntity>)
 
@@ -90,6 +103,9 @@ interface ClarificationDao {
 
     @Query("SELECT * FROM clarifications")
     suspend fun getAll(): List<ClarificationEntity>
+
+    @Query("SELECT * FROM clarifications WHERE status = 'pending' ORDER BY createdAt DESC LIMIT 8")
+    suspend fun widgetPending(): List<ClarificationEntity>
 
     @Upsert
     suspend fun upsertAll(list: List<ClarificationEntity>)

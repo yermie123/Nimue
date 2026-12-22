@@ -23,6 +23,9 @@ class MainActivity : ComponentActivity() {
     private var openCalendar by mutableStateOf(false)
     private var captureRequested by mutableStateOf(false)
     private var sharedText by mutableStateOf<String?>(null)
+    private var requestedVoiceMode by mutableStateOf<String?>(null)
+    private var openAssistant by mutableStateOf(false)
+    private var openClarify by mutableStateOf(false)
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -48,6 +51,12 @@ class MainActivity : ComponentActivity() {
                     onCaptureConsumed = { captureRequested = false },
                     sharedText = sharedText,
                     onSharedTextConsumed = { sharedText = null },
+                    requestedVoiceMode = requestedVoiceMode,
+                    onVoiceRequestConsumed = { requestedVoiceMode = null },
+                    openAssistant = openAssistant,
+                    onAssistantConsumed = { openAssistant = false },
+                    openClarify = openClarify,
+                    onClarifyConsumed = { openClarify = false },
                     onRequestSync = { triggerSync() },
                 )
             }
@@ -71,6 +80,21 @@ class MainActivity : ComponentActivity() {
                 }
                 "calendar" -> {
                     openCalendar = true
+                }
+                "voice" -> {
+                    requestedVoiceMode = "voice"
+                }
+                "review" -> {
+                    requestedVoiceMode = "review"
+                }
+                "assistant" -> {
+                    openAssistant = true
+                }
+                "clarify" -> {
+                    openClarify = true
+                }
+                "capture" -> {
+                    captureRequested = true
                 }
             }
         }

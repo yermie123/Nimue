@@ -46,7 +46,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -57,6 +60,7 @@ import com.yermie.nimue.data.local.CategoryEntity
 import com.yermie.nimue.data.local.TaskEntity
 import com.yermie.nimue.data.local.toDto
 import com.yermie.nimue.data.repo.NimueRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -84,11 +88,18 @@ fun TasksScreen(
     var capturing by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<TaskEntity?>(null) }
+    val captureFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(sharedText, captureRequested) {
         if (!sharedText.isNullOrBlank()) {
             captureText = sharedText
             onSharedTextConsumed()
+        }
+        if (captureRequested) {
+            delay(120)
+            runCatching { captureFocus.requestFocus() }
+            keyboard?.show()
         }
         onCaptureConsumed()
     }
@@ -148,7 +159,7 @@ fun TasksScreen(
                     value = captureText,
                     onValueChange = { captureText = it },
                     placeholder = { Text("e.g. call the dentist tomorrow at 10am") },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(captureFocus),
                     maxLines = 3,
                 )
                 Row(

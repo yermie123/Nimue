@@ -57,6 +57,12 @@ fun AppRoot(
     onCaptureConsumed: () -> Unit,
     sharedText: String?,
     onSharedTextConsumed: () -> Unit,
+    requestedVoiceMode: String?,
+    onVoiceRequestConsumed: () -> Unit,
+    openAssistant: Boolean,
+    onAssistantConsumed: () -> Unit,
+    openClarify: Boolean,
+    onClarifyConsumed: () -> Unit,
     onRequestSync: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -100,6 +106,24 @@ fun AppRoot(
     LaunchedEffect(captureRequested) {
         if (captureRequested) {
             selectedTab = Tabs.Tasks
+        }
+    }
+    LaunchedEffect(requestedVoiceMode) {
+        if (requestedVoiceMode != null) {
+            voiceMode = requestedVoiceMode
+            onVoiceRequestConsumed()
+        }
+    }
+    LaunchedEffect(openAssistant) {
+        if (openAssistant) {
+            selectedTab = Tabs.Assistant
+            onAssistantConsumed()
+        }
+    }
+    LaunchedEffect(openClarify) {
+        if (openClarify) {
+            selectedTab = Tabs.Clarify
+            onClarifyConsumed()
         }
     }
     LaunchedEffect(loggedIn) {

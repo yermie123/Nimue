@@ -378,21 +378,35 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
 - **Package**: `com.yermie.nimue`; **app name**: Nimue.
 - **SDK levels**: compileSdk/targetSdk **36** (Android 16 — the current Android version when this
   was written), **minSdk 26** (Android 8.0, required for native `java.time`).
-- **Widgets**: the main Glance widget “Nimue highlight” reads the local Room database and shows up
-  to 5 open tasks (highlighted first, due-date ordered). Tapping the header opens the app; tapping
-  a task deep-links to `nimue://task/{id}`. Tapping the widget from the launcher is supported.
-  Widget refresh is triggered on local changes/sync and by the platform's periodic update.
+- **Widgets (4)** — all read the local Room database and refresh on local changes/sync and the
+  platform's periodic update:
+  - **Nimue tasks** — up to 5 open tasks (highlighted first, due-date ordered). Every row has an
+    interactive tick button that completes the task without opening the app; tapping a task opens
+    it in the app. Header **Talk** / **Review** open a voice conversation / quick review
+    immediately, and **Sync** refreshes from the server.
+  - **Nimue assistant** — conversation launcher with **Talk** (hands-free voice chat), **Review**
+    (brief spoken check-in), **Ask** (Assistant chat) and **Add** (capture focused).
+  - **Nimue today** — today's tasks and events (including overdue tasks), with interactive tick
+    completion, event rows that open the calendar, and Talk/Review/Open/Sync shortcuts.
+  - **Nimue clarify** — pending Clarify notes. Each note opens the Clarify tab, has an interactive
+    ✕ dismiss button, and footer **Discuss** / **Talk** / **Open** shortcuts.
+  - Widget deep links handled by `MainActivity`: `nimue://voice`, `nimue://review`,
+    `nimue://assistant`, `nimue://capture`, `nimue://clarify`, `nimue://calendar`,
+    `nimue://task/{id}`.
 - **Capture & voice entry points**: main app capture (AI task or Clarify), home voice conversation
   and quick review buttons, Android share sheet (`ACTION_SEND` text/plain → prefilled capture),
-  Quick Settings tile “Capture”, and deep links. Voice mode requests `RECORD_AUDIO` the first time.
+  Quick Settings tile “Capture”, widgets, and deep links. Voice mode requests `RECORD_AUDIO` the
+  first time and uses in-app `SpeechRecognizer` (on-device when available) with beeps muted while
+  listening.
 - **Auth**: signing in from the app automatically creates a hashed device bearer token (returned
   once over HTTPS and stored in EncryptedSharedPreferences). Web sessions use httpOnly cookies.
 - **Sync**: local-first Room storage with WorkManager periodic sync (15 min minimum, network
   constrained), manual Reload, and a pending-mutation queue for task create/edit/complete/delete and
   Clarify additions made offline. Reminders are scheduled locally from Room.
-- **Voice**: Android `RecognizerIntent` for speech-to-text input on the Assistant screen; TTS audio
-  from the server is played via MediaPlayer. Server-side `/api/transcribe` is available as a
-  fallback model integration.
+- **Voice**: voice sessions use in-app `SpeechRecognizer`; typed/voice Assistant input also
+  accepts the system `RecognizerIntent`. TTS audio from the server is streamed per sentence and
+  played via MediaPlayer. Server-side `/api/transcribe` is available as a fallback model
+  integration.
 - **Reminders prompt**: first launch requests `POST_NOTIFICATIONS`; exact timing uses
   `SCHEDULE_EXACT_ALARM` when allowed, otherwise falls back to inexact `setAndAllowWhileIdle`.
 

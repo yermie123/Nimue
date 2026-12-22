@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nimue</string>
-    <string name="widget_highlighted_label">Nimue highlight</string>
-    <string name="widget_highlighted_description">Highlighted tasks at a glance</string>
+    <string name="widget_highlighted_label">Nimue tasks</string>
+    <string name="widget_highlighted_description">Highlighted tasks — tick them off or jump into a conversation</string>
+    <string name="widget_assistant_label">Nimue assistant</string>
+    <string name="widget_assistant_description">Start a voice conversation, quick review, chat, or capture</string>
+    <string name="widget_today_label">Nimue today</string>
+    <string name="widget_today_description">Today’s tasks and events with quick actions</string>
+    <string name="widget_clarify_label">Nimue clarify</string>
+    <string name="widget_clarify_description">Pending Clarify notes — discuss, talk, or dismiss</string>
     <string name="tile_capture_label">Capture</string>
     <string name="notification_channel_reminders">Reminders</string>
 </resources>
