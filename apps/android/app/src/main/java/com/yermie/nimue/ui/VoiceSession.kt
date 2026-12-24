@@ -614,6 +614,8 @@ fun VoiceSessionScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            NimueLogo(size = 64.dp)
+            Spacer(Modifier.height(8.dp))
             Text(
                 "Nimue",
                 style = MaterialTheme.typography.titleLarge,

@@ -21,5 +21,9 @@ export function normalizeSettings(raw: unknown): UserSettings {
     ...parsed.data,
     quietHours: { ...base.quietHours, ...(parsed.data.quietHours ?? {}) },
     reviewSchedule: { ...base.reviewSchedule, ...(parsed.data.reviewSchedule ?? {}) },
+    periodicNotifications: {
+      ...base.periodicNotifications,
+      ...(parsed.data.periodicNotifications ?? {}),
+    },
   });
 }

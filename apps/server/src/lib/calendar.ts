@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import { getDb } from '../db/client.js';
 import { events } from '../db/schema.js';
 import { notFound } from './errors.js';
-import { generateReminderMessage } from './reminder-message.js';
+import { generateReminderMessages } from './reminder-message.js';
 
 export type EventRow = InferSelectModel<typeof events>;
 export type EventCreateInput = z.infer<typeof eventCreateSchema>;
@@ -36,15 +36,18 @@ export async function getEventOrThrow(userId: string, eventId: string): Promise<
 }
 
 async function fillEventReminder(userId: string, event: EventRow): Promise<void> {
-  if (event.reminderSpec.length === 0 || event.reminderMessage) return;
-  const message = await generateReminderMessage(userId, {
+  if (event.reminderSpec.length === 0 || event.reminderMessages.length > 0) return;
+  const generated = await generateReminderMessages(userId, {
     kind: 'event',
     id: event.id,
     title: event.title,
     when: event.startsAt,
   });
-  if (message) {
-    await getDb().update(events).set({ reminderMessage: message }).where(eq(events.id, event.id));
+  if (generated.length > 0) {
+    await getDb()
+      .update(events)
+      .set({ reminderMessage: generated[0] ?? null, reminderMessages: generated })
+      .where(eq(events.id, event.id));
   }
 }
 
@@ -94,8 +97,10 @@ export async function updateEventRecord(
   if (patch.reminderSpec !== undefined) {
     values.reminderSpec = patch.reminderSpec;
     values.reminderMessage = null;
+    values.reminderMessages = [];
   } else if (patch.title !== undefined || patch.startsAt !== undefined) {
     values.reminderMessage = null;
+    values.reminderMessages = [];
   }
   const [event] = await getDb()
     .update(events)

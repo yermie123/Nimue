@@ -17,6 +17,7 @@ import {
 } from '../db/schema.js';
 import { requireReauth, requireUser, resolveAiConfig } from '../lib/auth.js';
 import { notFound } from '../lib/errors.js';
+import { normalizeSettings } from '../lib/settings.js';
 import { maybeCondenseConversation } from '../lib/ai/condense.js';
 import { recordSystemEvent, getUsageSummary } from '../lib/usage.js';
 import {
@@ -69,6 +70,7 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
 
     return {
       serverTime: now.toISOString(),
+      settings: normalizeSettings(user.settings),
       categories: catRows.map(toCategoryDto),
       tasks: taskRows.map(toTaskDto),
       events: eventRows.map(toEventDto),

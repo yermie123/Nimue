@@ -34,6 +34,12 @@ data class ReviewScheduleDto(
 )
 
 @Serializable
+data class PeriodicNotificationsDto(
+    val enabled: Boolean = false,
+    val times: List<String> = listOf("08:30", "18:30"),
+)
+
+@Serializable
 data class UserSettingsDto(
     val chatModel: String = "deepseek/deepseek-v4.1-flash-1214",
     val ttsModel: String = "google/gemini-3.8-flash-lite-tts",
@@ -46,6 +52,7 @@ data class UserSettingsDto(
     val defaultReminderOffsets: List<Int> = listOf(0, 10, 60, 1440),
     val quietHours: QuietHoursDto = QuietHoursDto(),
     val reviewSchedule: ReviewScheduleDto = ReviewScheduleDto(),
+    val periodicNotifications: PeriodicNotificationsDto = PeriodicNotificationsDto(),
 )
 
 @Serializable
@@ -106,6 +113,7 @@ data class SettingsPatchBody(
     val defaultReminderOffsets: List<Int>? = null,
     val quietHours: QuietHoursDto? = null,
     val reviewSchedule: ReviewScheduleDto? = null,
+    val periodicNotifications: PeriodicNotificationsDto? = null,
 )
 
 @Serializable
@@ -170,6 +178,7 @@ data class TaskDto(
     val recurrenceTimezone: String? = null,
     val reminderSpec: List<ReminderSpecDto> = emptyList(),
     val reminderMessage: String? = null,
+    val reminderMessages: List<String> = emptyList(),
     val highlighted: Boolean = false,
     val aiConfidence: Double? = null,
     val source: String = "manual",
@@ -236,6 +245,7 @@ data class EventDto(
     val recurrenceTimezone: String? = null,
     val reminderSpec: List<ReminderSpecDto> = emptyList(),
     val reminderMessage: String? = null,
+    val reminderMessages: List<String> = emptyList(),
     val createdAt: String = "",
     val updatedAt: String = "",
     val deletedAt: String? = null,
@@ -295,6 +305,7 @@ data class PromoteClarificationResponse(
 @Serializable
 data class SyncResponse(
     val serverTime: String = "",
+    val settings: UserSettingsDto? = null,
     val categories: List<CategoryDto> = emptyList(),
     val tasks: List<TaskDto> = emptyList(),
     val events: List<EventDto> = emptyList(),

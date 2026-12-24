@@ -117,6 +117,7 @@ class NimueRepository private constructor(context: Context) {
     // ---- Sync --------------------------------------------------------------
 
     private suspend fun applySync(res: SyncResponse) {
+        if (res.settings != null) store.saveSettings(res.settings)
         if (res.categories.isNotEmpty()) categoryDao.upsertAll(res.categories.map { it.toEntity() })
         if (res.tasks.isNotEmpty()) taskDao.upsertAll(res.tasks.map { it.toEntity() })
         if (res.events.isNotEmpty()) eventDao.upsertAll(res.events.map { it.toEntity() })
@@ -219,6 +220,7 @@ class NimueRepository private constructor(context: Context) {
             recurrenceTimezone = if (recurrenceRule != null) tz else null,
             reminderSpecJson = NimueJson.encodeToString(reminderSpec),
             reminderMessage = null,
+            reminderMessagesJson = "[]",
             highlighted = highlighted,
             aiConfidence = null,
             source = "manual",

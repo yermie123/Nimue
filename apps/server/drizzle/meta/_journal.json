@@ -15,6 +15,13 @@
       "when": 1797752824986,
       "tag": "0001_modern_swarm",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798101496418,
+      "tag": "0002_bizarre_winter_soldier",
+      "breakpoints": true
     }
   ]
 }

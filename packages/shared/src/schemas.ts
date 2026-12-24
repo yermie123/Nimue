@@ -46,6 +46,15 @@ export const reviewScheduleSchema = z.object({
     .default('20:30'),
 });
 
+export const periodicNotificationsSchema = z.object({
+  enabled: z.boolean().default(false),
+  times: z
+    .array(z.string().regex(/^\d{2}:\d{2}$/))
+    .max(8)
+    .default(['08:30', '18:30']),
+});
+export type PeriodicNotifications = z.infer<typeof periodicNotificationsSchema>;
+
 export const conversationStyleSchema = z.enum(['ultra_concise', 'concise', 'balanced', 'warm']);
 
 export const userSettingsSchema = z.object({
@@ -63,6 +72,10 @@ export const userSettingsSchema = z.object({
     enabled: false,
     morningTime: '08:00',
     eveningTime: '20:30',
+  }),
+  periodicNotifications: periodicNotificationsSchema.default({
+    enabled: false,
+    times: ['08:30', '18:30'],
   }),
 });
 export type UserSettings = z.infer<typeof userSettingsSchema>;
@@ -211,6 +224,7 @@ export interface TaskDto {
   recurrenceTimezone: string | null;
   reminderSpec: ReminderSpec[];
   reminderMessage: string | null;
+  reminderMessages: string[];
   highlighted: boolean;
   aiConfidence: number | null;
   source: 'manual' | 'share' | 'voice' | 'web' | 'chat' | 'clarify';
@@ -247,6 +261,7 @@ export interface CalendarEventDto {
   recurrenceTimezone: string | null;
   reminderSpec: ReminderSpec[];
   reminderMessage: string | null;
+  reminderMessages: string[];
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

@@ -319,6 +319,14 @@ textarea {
     font-weight: 750;
     box-shadow: 0 6px 18px rgba(111, 131, 255, 0.35);
   }
+  &__logo {
+    display: block;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    flex: none;
+    box-shadow: 0 6px 18px rgba(111, 131, 255, 0.35);
+  }
   &__name {
     font-weight: 700;
     font-size: 1.08rem;

@@ -19,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.yermie.nimue.BuildConfig
 import com.yermie.nimue.data.MemoryDto
+import com.yermie.nimue.data.PeriodicNotificationsDto
 import com.yermie.nimue.data.SettingsPatchBody
 import com.yermie.nimue.data.SystemEventDto
 import com.yermie.nimue.data.UsageResponse
@@ -75,11 +77,15 @@ fun SettingsScreen(
     var updateBusy by remember { mutableStateOf(false) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var updateProgress by remember { mutableStateOf(0) }
+    var periodicTimes by remember {
+        mutableStateOf(repo.store.settings().periodicNotifications.times.joinToString(", "))
+    }
 
     suspend fun loadAll() {
         runCatching {
             val res = repo.refreshSettings()
             settings = res.settings
+            periodicTimes = res.settings.periodicNotifications.times.joinToString(", ")
             hasKey = res.hasOpenRouterKey
             keyHint = res.openRouterKeyHint
         }
@@ -372,6 +378,7 @@ fun SettingsScreen(
                                     defaultReminderOffsets = settings.defaultReminderOffsets,
                                     quietHours = settings.quietHours,
                                     reviewSchedule = settings.reviewSchedule,
+                                    periodicNotifications = settings.periodicNotifications,
                                 ),
                             )
                             settings = res.settings
@@ -434,6 +441,7 @@ fun SettingsScreen(
                                     defaultReminderOffsets = settings.defaultReminderOffsets,
                                     quietHours = settings.quietHours,
                                     reviewSchedule = settings.reviewSchedule,
+                                    periodicNotifications = settings.periodicNotifications,
                                 ),
                             )
                             settings = res.settings
@@ -447,6 +455,98 @@ fun SettingsScreen(
                     }
                 },
             ) { Text(if (savingSettings) "Saving…" else "Save style") }
+        }
+
+        SectionCard(title = "Occasional notifications") {
+            Text(
+                "Nimue can send a few optional caring check-ins at your chosen times, briefly mentioning your most pertinent tasks and events. Quiet hours are respected.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Switch(
+                    checked = settings.periodicNotifications.enabled,
+                    onCheckedChange = { enabled ->
+                        settings = settings.copy(
+                            periodicNotifications = settings.periodicNotifications.copy(enabled = enabled),
+                        )
+                    },
+                )
+                Text(
+                    "Allow occasional notifications",
+                    modifier = Modifier.padding(start = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            OutlinedTextField(
+                value = periodicTimes,
+                onValueChange = { periodicTimes = it },
+                label = { Text("Preferred times (24h HH:mm, comma separated)") },
+                placeholder = { Text("08:30, 18:30") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val previewTimes = periodicTimes
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            if (previewTimes.isNotEmpty()) {
+                Text(
+                    "Check-ins at: ${previewTimes.take(8).joinToString(", ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(
+                modifier = Modifier.height(48.dp),
+                enabled = !savingSettings,
+                onClick = {
+                    val times = periodicTimes
+                        .split(',')
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                    val valid = times.isNotEmpty() && times.size <= 8 &&
+                        times.all { Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(it) }
+                    if (!valid) {
+                        onMessage("Use 24h HH:mm times separated by commas (max 8), e.g. 08:30, 18:30.")
+                        return@Button
+                    }
+                    savingSettings = true
+                    scope.launch {
+                        try {
+                            val res = repo.patchSettings(
+                                SettingsPatchBody(
+                                    chatModel = settings.chatModel,
+                                    ttsModel = settings.ttsModel,
+                                    ttsVoice = settings.ttsVoice,
+                                    ttsInstructions = settings.ttsInstructions,
+                                    sttModel = settings.sttModel,
+                                    timezone = settings.timezone,
+                                    conversationStyle = settings.conversationStyle,
+                                    customInstructions = settings.customInstructions,
+                                    defaultReminderOffsets = settings.defaultReminderOffsets,
+                                    quietHours = settings.quietHours,
+                                    reviewSchedule = settings.reviewSchedule,
+                                    periodicNotifications = PeriodicNotificationsDto(
+                                        enabled = settings.periodicNotifications.enabled,
+                                        times = times,
+                                    ),
+                                ),
+                            )
+                            settings = res.settings
+                            periodicTimes = res.settings.periodicNotifications.times.joinToString(", ")
+                            onMessage("Notification preferences saved.")
+                        } catch (err: Exception) {
+                            onMessage(err.message ?: "Could not save notification preferences")
+                        } finally {
+                            savingSettings = false
+                        }
+                    }
+                },
+            ) { Text("Save notifications") }
         }
 
         SectionCard(title = "Categories") {

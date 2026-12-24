@@ -26,6 +26,7 @@ data class TaskEntity(
     val recurrenceTimezone: String?,
     val reminderSpecJson: String,
     val reminderMessage: String?,
+    val reminderMessagesJson: String,
     val highlighted: Boolean,
     val aiConfidence: Double?,
     val source: String,
@@ -62,6 +63,7 @@ data class EventEntity(
     val recurrenceTimezone: String?,
     val reminderSpecJson: String,
     val reminderMessage: String?,
+    val reminderMessagesJson: String,
     val createdAt: String,
     val updatedAt: String,
     val deletedAt: String?,
@@ -93,6 +95,9 @@ data class PendingMutationEntity(
 fun decodeReminders(json: String): List<ReminderSpecDto> =
     runCatching { NimueJson.decodeFromString<List<ReminderSpecDto>>(json) }.getOrDefault(emptyList())
 
+fun decodeMessages(json: String): List<String> =
+    runCatching { NimueJson.decodeFromString<List<String>>(json) }.getOrDefault(emptyList())
+
 fun TaskDto.toEntity(): TaskEntity = TaskEntity(
     id = id,
     categoryId = categoryId,
@@ -108,6 +113,7 @@ fun TaskDto.toEntity(): TaskEntity = TaskEntity(
     recurrenceTimezone = recurrenceTimezone,
     reminderSpecJson = NimueJson.encodeToString(reminderSpec),
     reminderMessage = reminderMessage,
+    reminderMessagesJson = NimueJson.encodeToString(reminderMessages),
     highlighted = highlighted,
     aiConfidence = aiConfidence,
     source = source,
@@ -132,6 +138,7 @@ fun TaskEntity.toDto(): TaskDto = TaskDto(
     recurrenceTimezone = recurrenceTimezone,
     reminderSpec = decodeReminders(reminderSpecJson),
     reminderMessage = reminderMessage,
+    reminderMessages = decodeMessages(reminderMessagesJson),
     highlighted = highlighted,
     aiConfidence = aiConfidence,
     source = source,
@@ -178,6 +185,7 @@ fun EventDto.toEntity(): EventEntity = EventEntity(
     recurrenceTimezone = recurrenceTimezone,
     reminderSpecJson = NimueJson.encodeToString(reminderSpec),
     reminderMessage = reminderMessage,
+    reminderMessagesJson = NimueJson.encodeToString(reminderMessages),
     createdAt = createdAt,
     updatedAt = updatedAt,
     deletedAt = deletedAt,
@@ -196,6 +204,7 @@ fun EventEntity.toDto(): EventDto = EventDto(
     recurrenceTimezone = recurrenceTimezone,
     reminderSpec = decodeReminders(reminderSpecJson),
     reminderMessage = reminderMessage,
+    reminderMessages = decodeMessages(reminderMessagesJson),
     createdAt = createdAt,
     updatedAt = updatedAt,
     deletedAt = deletedAt,

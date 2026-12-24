@@ -100,7 +100,7 @@ export default function AppShell() {
       <header class="topbar">
         <div class="topbar__left">
           <div class="brand">
-            <span class="brand__mark">N</span>
+            <img class="brand__logo" src="/nimue-logo.svg" alt="" />
             <span class="brand__name">Nimue</span>
           </div>
         </div>

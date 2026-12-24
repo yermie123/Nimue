@@ -8,10 +8,14 @@ import android.os.Build
 import com.yermie.nimue.data.UserSettingsDto
 import com.yermie.nimue.data.local.EventEntity
 import com.yermie.nimue.data.local.TaskEntity
+import com.yermie.nimue.data.local.decodeMessages
 import com.yermie.nimue.data.local.decodeReminders
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object ReminderScheduler {
@@ -27,9 +31,15 @@ object ReminderScheduler {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = prefs.getStringSet(KEY_IDS, emptySet()) ?: emptySet()
-        for (id in previous) {
-            val code = id.toIntOrNull() ?: continue
-            val intent = Intent(context, ReminderReceiver::class.java)
+        for (rawId in previous) {
+            val periodic = rawId.startsWith("p:")
+            val code = rawId.substringAfter(':').toIntOrNull() ?: continue
+            val receiverClass = if (periodic) {
+                PeriodicNotificationReceiver::class.java
+            } else {
+                ReminderReceiver::class.java
+            }
+            val intent = Intent(context, receiverClass)
             val pi = PendingIntent.getBroadcast(
                 context,
                 code,
@@ -50,6 +60,7 @@ object ReminderScheduler {
             val baseIso = task.dueAt ?: task.scheduledStart ?: continue
             val baseMillis = parseIso(baseIso) ?: continue
             val specs = decodeReminders(task.reminderSpecJson)
+            val pool = decodeMessages(task.reminderMessagesJson)
             for (spec in specs) {
                 val trigger: Long? = when {
                     spec.mode == "relative" && spec.offsetMinutes != null -> {
@@ -60,8 +71,9 @@ object ReminderScheduler {
                     else -> null
                 }
                 if (trigger != null) {
-                    val message = task.reminderMessage ?: fallbackMessage(task.title, baseMillis)
-                    schedule(
+                    val seed = "${task.id}:${spec.id}:$trigger"
+                    val message = pickMessage(pool, task.title, baseMillis, seed)
+                    scheduleReminder(
                         context = context,
                         alarmManager = alarmManager,
                         requestCode = "${task.id}:${spec.id}".hashCode(),
@@ -79,6 +91,7 @@ object ReminderScheduler {
             if (event.deletedAt != null) continue
             val baseMillis = parseIso(event.startsAt) ?: continue
             val specs = decodeReminders(event.reminderSpecJson)
+            val pool = decodeMessages(event.reminderMessagesJson)
             for (spec in specs) {
                 val trigger: Long? = when {
                     spec.mode == "relative" && spec.offsetMinutes != null -> {
@@ -89,8 +102,9 @@ object ReminderScheduler {
                     else -> null
                 }
                 if (trigger != null) {
-                    val message = event.reminderMessage ?: fallbackMessage(event.title, baseMillis)
-                    schedule(
+                    val seed = "${event.id}:${spec.id}:$trigger"
+                    val message = pickMessage(pool, event.title, baseMillis, seed)
+                    scheduleReminder(
                         context = context,
                         alarmManager = alarmManager,
                         requestCode = "${event.id}:${spec.id}".hashCode(),
@@ -104,10 +118,64 @@ object ReminderScheduler {
             }
         }
 
+        if (settings.periodicNotifications.enabled) {
+            for (time in settings.periodicNotifications.times.map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
+                val parsed = parseTime(time) ?: continue
+                var target = LocalDate.now().atTime(parsed).atZone(ZoneId.systemDefault())
+                if (target.toInstant().toEpochMilli() <= now) {
+                    target = target.plusDays(1)
+                }
+                val requestCode = "periodic:$time".hashCode()
+                val intent = Intent(context, PeriodicNotificationReceiver::class.java).apply {
+                    putExtra(PeriodicNotificationReceiver.EXTRA_TIME_SLOT, time)
+                    putExtra(PeriodicNotificationReceiver.EXTRA_NOTIFICATION_ID, requestCode)
+                }
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    requestCode,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                if (setAlarm(alarmManager, target.toInstant().toEpochMilli(), pi)) {
+                    newIds.add("p:$requestCode")
+                }
+            }
+        }
+
         prefs.edit().putStringSet(KEY_IDS, newIds).apply()
     }
 
-    private fun schedule(
+    private fun pickMessage(
+        pool: List<String>,
+        title: String,
+        baseMillis: Long,
+        seed: String,
+    ): String {
+        val messages = pool.filter { it.isNotBlank() }
+        if (messages.isNotEmpty()) {
+            return messages[Math.floorMod(seed.hashCode(), messages.size)]
+        }
+        val variants = fallbackVariants(title, baseMillis)
+        return variants[Math.floorMod(seed.hashCode(), variants.size)]
+    }
+
+    private fun fallbackVariants(title: String, baseMillis: Long): List<String> {
+        val time = runCatching {
+            Instant.ofEpochMilli(baseMillis)
+                .atZone(ZoneId.systemDefault())
+                .toLocalTime()
+                .format(DateTimeFormatter.ofPattern("HH:mm"))
+        }.getOrNull()
+        val at = if (time != null) " at $time" else ""
+        return listOf(
+            "A gentle reminder from Nimue: “$title” is coming up$at. I’m here if you need a hand — take it one step at a time.",
+            "Nimue here, just checking in about “$title”$at. You’ve got this, and I’m right here if you want to talk it through.",
+            "Keeping “$title” on your radar$at. No rush — one small step is enough, and I can help with the rest.",
+            "A caring nudge about “$title”$at. Take a breath, do what you can, and be kind to yourself — I’m rooting for you.",
+        )
+    }
+
+    private fun scheduleReminder(
         context: Context,
         alarmManager: AlarmManager,
         requestCode: Int,
@@ -129,29 +197,28 @@ object ReminderScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        if (setAlarm(alarmManager, triggerAt, pi)) {
+            newIds.add("r:$requestCode")
+        }
+    }
+
+    private fun setAlarm(alarmManager: AlarmManager, triggerAt: Long, pi: PendingIntent): Boolean {
         val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
-        try {
+        return try {
             if (canExact) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             } else {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             }
-            newIds.add(requestCode.toString())
+            true
         } catch (err: SecurityException) {
             runCatching { alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi) }
+                .isSuccess
         }
     }
 
     private fun parseIso(iso: String): Long? =
         runCatching { Instant.parse(iso).toEpochMilli() }.getOrNull()
-
-    private fun fallbackMessage(title: String, baseMillis: Long): String {
-        val time = runCatching {
-            Instant.ofEpochMilli(baseMillis).atZone(ZoneId.systemDefault())
-                .toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-        }.getOrNull()
-        return if (time != null) "Just a nudge: $title at $time." else "Just a nudge: $title."
-    }
 
     private fun nextFuture(candidate: Long, rule: String?, now: Long): Long? {
         if (candidate > now) return candidate
@@ -190,8 +257,8 @@ object ReminderScheduler {
         }
     }
 
-    private fun parseTime(value: String): java.time.LocalTime? = runCatching {
+    private fun parseTime(value: String): LocalTime? = runCatching {
         val parts = value.split(':')
-        java.time.LocalTime.of(parts[0].toInt(), parts.getOrElse(1) { "0" }.toInt())
+        LocalTime.of(parts[0].toInt(), parts.getOrElse(1) { "0" }.toInt())
     }.getOrNull()
 }

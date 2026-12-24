@@ -21,6 +21,7 @@ interface SettingsDto {
   defaultReminderOffsets: number[];
   quietHours: { enabled: boolean; start: string; end: string };
   reviewSchedule: { enabled: boolean; morningTime: string; eveningTime: string };
+  periodicNotifications: { enabled: boolean; times: string[] };
 }
 
 interface CatalogModel {
@@ -80,6 +81,7 @@ export default function SettingsPanel(props: Props) {
   const [catalogError, setCatalogError] = createSignal<string | null>(null);
 
   const [reminderText, setReminderText] = createSignal('0, 10, 60, 1440');
+  const [periodicTimesText, setPeriodicTimesText] = createSignal('08:30, 18:30');
   const [savingSettings, setSavingSettings] = createSignal(false);
   const [settingsMsg, setSettingsMsg] = createSignal<string | null>(null);
 
@@ -105,6 +107,7 @@ export default function SettingsPanel(props: Props) {
   function applySettings(s: SettingsDto) {
     setSettings(s);
     setReminderText((s.defaultReminderOffsets ?? []).join(', '));
+    setPeriodicTimesText((s.periodicNotifications?.times ?? ['08:30', '18:30']).join(', '));
   }
 
   async function loadSettings() {
@@ -286,6 +289,15 @@ export default function SettingsPanel(props: Props) {
         .split(',')
         .map((x) => Number(x.trim()))
         .filter((n) => Number.isFinite(n) && n >= 0);
+      const periodicTimes = periodicTimesText()
+        .split(',')
+        .map((x) => x.trim())
+        .filter((x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(x));
+      if (periodicTimes.length === 0 && periodicTimesText().trim() !== '') {
+        setError('Use 24h HH:mm times separated by commas, e.g. 08:30, 18:30.');
+        setSavingSettings(false);
+        return;
+      }
       const res = await api<{ settings: SettingsDto; user: PublicUser | null }>('/settings', {
         method: 'PATCH',
         body: {
@@ -300,6 +312,10 @@ export default function SettingsPanel(props: Props) {
           defaultReminderOffsets: offsets,
           quietHours: s.quietHours,
           reviewSchedule: s.reviewSchedule,
+          periodicNotifications: {
+            enabled: s.periodicNotifications?.enabled ?? false,
+            times: periodicTimes,
+          },
         },
       });
       applySettings(res.settings);
@@ -712,6 +728,57 @@ export default function SettingsPanel(props: Props) {
           <Show when={settingsMsg()}>
             <span class="muted small">{settingsMsg()}</span>
           </Show>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__header">
+          <h2 class="panel__title">Occasional notifications</h2>
+        </div>
+        <p class="muted small">
+          Let Nimue send a few optional caring check-ins at your preferred times, briefly mentioning
+          your most pertinent tasks and events. Quiet hours are respected. (Delivered by the Android
+          app.)
+        </p>
+        <Show when={settings()} fallback={<div class="empty">Loading settings…</div>}>
+          {(s) => (
+            <div class="settings-grid">
+              <label class="label-inline">
+                <input
+                  type="checkbox"
+                  checked={s().periodicNotifications?.enabled ?? false}
+                  onChange={(e) =>
+                    update({
+                      periodicNotifications: {
+                        enabled: e.currentTarget.checked,
+                        times: s().periodicNotifications?.times ?? ['08:30', '18:30'],
+                      },
+                    })
+                  }
+                />
+                Allow occasional notifications
+              </label>
+              <label class="field">
+                <span>Preferred times (24h HH:mm, comma separated, max 8)</span>
+                <input
+                  class="input"
+                  value={periodicTimesText()}
+                  onInput={(e) => setPeriodicTimesText(e.currentTarget.value)}
+                  placeholder="08:30, 18:30"
+                />
+              </label>
+            </div>
+          )}
+        </Show>
+        <div class="row">
+          <button
+            class="button button--primary"
+            type="button"
+            disabled={savingSettings()}
+            onClick={() => void saveAllSettings()}
+          >
+            {savingSettings() ? 'Saving…' : 'Save notifications'}
+          </button>
         </div>
       </div>
 

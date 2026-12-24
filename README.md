@@ -357,11 +357,20 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
   (default Gemini 3.8 Flash Lite TTS, `Leda`, British accent) and returns WAV bytes. Clients play
   sentence chunks as they arrive (MediaPlayer queue on Android; HTMLAudio queue on web).
 - **Reminders**: tasks and events carry `reminder_spec` (relative offsets or absolute times). The
-  server pre-generates a warm, caring secretary-style `reminder_message` (one or two sentences,
-  ~140–220 characters, longer than a terse nudge) in the tone of the most recent conversation
+  server pre-generates a pool of four distinct, warm, caring secretary-style `reminder_messages`
+  (each one or two sentences, ~140–240 characters) in the tone of the most recent conversation
   (e.g. calming if the user seems panicked; uses the latest `vibe` memory and recent messages), with
-  a caring fallback template. Android schedules local notifications via AlarmManager (exact when
-  permitted), reschedules on boot/time changes/sync, and respects optional quiet hours.
+  distinct caring fallback variants when AI is unavailable. Android picks a different variant per
+  reminder/occurrence so repeated reminders for the same task/event don't repeat the same wording,
+  schedules local notifications via AlarmManager (exact when permitted), reschedules on boot/time
+  changes/sync, and respects optional quiet hours.
+- **Occasional notifications** (Settings → Occasional notifications on web and Android): opt-in
+  check-ins at up to 8 preferred times (`HH:mm`). Android schedules a daily local notification per
+  time (quiet hours respected) that briefly mentions the most pertinent tasks and events for the
+  day, with varied caring phrasing. Settings sync from the server to Android on `/api/sync`.
+- **Branding**: the Nimue “Lady of the Lake” logo lives at `assets/nimue-logo.svg` (crescent moon,
+  luminous drop, lake waves). It is used as the web favicon/logo and as the Android launcher icon
+  and in-app brand mark (`ic_nimue_logo`).
 
 ### Calendar
 

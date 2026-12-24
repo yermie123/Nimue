@@ -57,6 +57,8 @@ fun LoginScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        NimueLogo(size = 68.dp)
+        Spacer(Modifier.height(10.dp))
         Text("Nimue", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(6.dp))
         Text(

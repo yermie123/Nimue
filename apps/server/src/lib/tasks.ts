@@ -144,6 +144,7 @@ export async function updateTaskRecord(
   if (patch.reminderSpec !== undefined) {
     values.reminderSpec = patch.reminderSpec;
     values.reminderMessage = null;
+    values.reminderMessages = [];
   }
   if (patch.highlighted !== undefined) values.highlighted = patch.highlighted;
   if (patch.source !== undefined) values.source = patch.source;
@@ -152,7 +153,10 @@ export async function updateTaskRecord(
     patch.dueAt !== undefined ||
     patch.scheduledStart !== undefined
   ) {
-    if (patch.reminderSpec === undefined) values.reminderMessage = null;
+    if (patch.reminderSpec === undefined) {
+      values.reminderMessage = null;
+      values.reminderMessages = [];
+    }
   }
   if (patch.status !== undefined) {
     values.status = patch.status;

@@ -277,7 +277,7 @@ export default function VoiceModal(props: Props) {
     <div class="voice-overlay" role="dialog" aria-modal="true">
       <div class="voice-panel">
         <div class="brand voice-brand">
-          <span class="brand__mark">N</span>
+          <img class="brand__logo" src="/nimue-logo.svg" alt="" />
           <span class="brand__name">Nimue</span>
         </div>
         <div class="voice-mode">

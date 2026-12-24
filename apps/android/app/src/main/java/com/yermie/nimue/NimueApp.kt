@@ -30,18 +30,27 @@ class NimueApp : Application() {
 
     companion object {
         const val CHANNEL_REMINDERS = "reminders"
+        const val CHANNEL_UPDATES = "updates"
 
         fun ensureChannels(context: android.content.Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val manager = context.getSystemService(NotificationManager::class.java)
-                val channel = NotificationChannel(
+                val reminders = NotificationChannel(
                     CHANNEL_REMINDERS,
                     context.getString(R.string.notification_channel_reminders),
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = "Task and event reminders written by Nimue"
                 }
-                manager.createNotificationChannel(channel)
+                val updates = NotificationChannel(
+                    CHANNEL_UPDATES,
+                    context.getString(R.string.notification_channel_updates),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "Occasional caring check-ins from Nimue"
+                }
+                manager.createNotificationChannel(reminders)
+                manager.createNotificationChannel(updates)
             }
         }
     }

@@ -53,7 +53,7 @@ export default function AuthPanel(props: Props) {
   return (
     <form class="auth-card" onSubmit={submit}>
       <div class="brand">
-        <span class="brand__mark">N</span>
+        <img class="brand__logo" src="/nimue-logo.svg" alt="" />
         <span class="brand__name">Nimue</span>
       </div>
       <h2>{props.mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>

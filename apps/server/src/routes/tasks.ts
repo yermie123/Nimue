@@ -22,7 +22,7 @@ import {
   updateTaskRecord,
 } from '../lib/tasks.js';
 import { toCategoryDto, toTaskDto, toTaskEventDto } from '../lib/serialize.js';
-import { generateReminderMessage } from '../lib/reminder-message.js';
+import { generateReminderMessages } from '../lib/reminder-message.js';
 
 export async function taskRoutes(app: FastifyInstance): Promise<void> {
   // ---- Tasks -------------------------------------------------------------
@@ -124,19 +124,23 @@ export async function taskRoutes(app: FastifyInstance): Promise<void> {
     const user = await requireUser(request);
     const { id } = request.params as { id: string };
     const task = await getTaskOrThrow(user.id, id);
-    const message = await generateReminderMessage(user.id, {
+    const messages = await generateReminderMessages(user.id, {
       kind: 'task',
       id: task.id,
       title: task.title,
       when: task.dueAt ?? task.scheduledStart ?? null,
     });
-    if (message) {
+    if (messages.length > 0) {
       await getDb()
         .update(tasks)
-        .set({ reminderMessage: message, updatedAt: new Date() })
+        .set({
+          reminderMessage: messages[0] ?? null,
+          reminderMessages: messages,
+          updatedAt: new Date(),
+        })
         .where(eq(tasks.id, task.id));
     }
-    return { reminderMessage: message };
+    return { reminderMessage: messages[0] ?? null, reminderMessages: messages };
   });
 
   // ---- Categories --------------------------------------------------------

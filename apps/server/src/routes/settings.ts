@@ -35,6 +35,10 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
       ...patch,
       quietHours: { ...current.quietHours, ...(patch.quietHours ?? {}) },
       reviewSchedule: { ...current.reviewSchedule, ...(patch.reviewSchedule ?? {}) },
+      periodicNotifications: {
+        ...current.periodicNotifications,
+        ...(patch.periodicNotifications ?? {}),
+      },
     });
     const [updated] = await getDb()
       .update(users)

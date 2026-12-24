@@ -11,4 +11,5 @@
     <string name="widget_clarify_description">Pending Clarify notes — discuss, talk, or dismiss</string>
     <string name="tile_capture_label">Capture</string>
     <string name="notification_channel_reminders">Reminders</string>
+    <string name="notification_channel_updates">Occasional updates</string>
 </resources>
