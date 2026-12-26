@@ -137,7 +137,16 @@ fun AppRoot(
     LaunchedEffect(loggedIn) {
         if (loggedIn) {
             runSync(showErrors = false)
-            val update = runCatching { UpdateManager.checkForUpdate(repo.store.updateRepo) }.getOrNull()
+            val update = runCatching {
+                UpdateManager.checkForUpdate(
+                    context = context.applicationContext,
+                    repo = repo.store.updateRepo,
+                    forceRefresh = false,
+                    serverFetch = {
+                        if (repo.isLoggedIn()) repo.latestUpdate(repo.store.updateRepo) else null
+                    },
+                )
+            }.getOrNull()
             if (update != null) {
                 snackbar.showSnackbar("Nimue ${update.version} is available — update in Settings.")
             }

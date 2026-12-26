@@ -77,6 +77,10 @@ current directory or repo root; Docker Compose reads it via `env_file`.
 | `CONTEXT_DIGEST_MIN_MESSAGES`                     | no          | Unsummarised messages before an incremental per-conversation digest runs in the background (default 8)                                   |
 | `CONTEXT_DIGEST_MIN_CHARS`                        | no          | Minimum characters for an incremental digest (default 1200)                                                                              |
 | `CONTEXT_DIGEST_KEEP_MESSAGES`                    | no          | Messages kept verbatim after an incremental digest (default 4)                                                                           |
+| `GITHUB_API_BASE_URL`                             | no          | GitHub API base for the server-side release proxy (default `https://api.github.com`)                                                     |
+| `GITHUB_TOKEN`                                    | no          | Optional GitHub token (public read) to raise the server's GitHub API rate limit                                                          |
+| `UPDATE_REPO`                                     | no          | Default GitHub repo for app update checks (default `yermie123/Nimue`)                                                                    |
+| `UPDATE_CHECK_TTL_SECONDS`                        | no          | How long the server caches the latest release response (default `900`)                                                                   |
 
 Context settings are budgets for our own prompt assembly, not the model's context window. The
 defaults are deliberately generous (roughly 30k tokens of un-condensed dialogue) so conversations
@@ -444,11 +448,16 @@ Create `apps/android/local.properties` with `sdk.dir=/path/to/Android/Sdk` (or s
 The app checks GitHub Releases for a newer version (`Settings → App version & updates`, and a
 gentle check on launch) and can download and hand the APK to Android's package installer. The repo
 is configurable in Settings (default `yermie123/Nimue`) or at build time with
-`-PnimueUpdateRepo=owner/repo`. Android always shows the system installer confirmation — silent
-self-update is not possible for a normal APK without device-owner privileges — and the first
-install from Nimue asks you to allow "install unknown apps" for Nimue. Updates **must be signed with
-the same key** as the installed app, so use the release-signed APK (not debug) for devices that
-should self-update.
+`-PnimueUpdateRepo=owner/repo`. Update checks are hybrid: when signed in, the app asks its own VPS
+at `GET /api/update/latest` (which caches GitHub's response and can use a server-side
+`GITHUB_TOKEN`); pre-login or if the VPS is unreachable it falls back to resolving the public
+GitHub `releases/latest` redirect directly (avoiding GitHub's 60/hour unauthenticated API limit)
+and using the workflow's `nimue-<version>.apk` asset naming. Auto-checks cache results locally for
+6 hours; manual “Check for updates” bypasses that cache. Android always shows the system installer
+confirmation — silent self-update is not possible for a normal APK without device-owner privileges
+— and the first install from Nimue asks you to allow "install unknown apps" for Nimue. Updates
+**must be signed with the same key** as the installed app, so use the release-signed APK (not
+debug) for devices that should self-update.
 
 GitHub Actions workflow `.github/workflows/android-release.yml` builds and publishes the release:
 
@@ -517,6 +526,8 @@ All routes are prefixed with `/api`. Web uses the `nimue_session` httpOnly cooki
   `GET /system-events`.
 - **Danger zone** (password re-entry required): `POST /danger/condense`,
   `POST /danger/clear-history`.
+- **Updates**: `GET /api/update/latest?repo=owner/name` (authenticated; cached per-VPS GitHub
+  release lookup with stale-cache fallback; optional `GITHUB_TOKEN`; defaults to `UPDATE_REPO`).
 - **Health**: `GET /health` (liveness) and `GET /ready` (checks Postgres connectivity).
 
 ## Data model (Postgres)

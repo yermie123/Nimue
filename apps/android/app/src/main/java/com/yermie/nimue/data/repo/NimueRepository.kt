@@ -3,6 +3,7 @@ package com.yermie.nimue.data.repo
 import android.content.Context
 import com.yermie.nimue.data.ActionResolveResponse
 import com.yermie.nimue.data.ApiException
+import com.yermie.nimue.data.AppUpdateDto
 import com.yermie.nimue.data.AuthMeResponse
 import com.yermie.nimue.data.CaptureResponse
 import com.yermie.nimue.data.ChatResponse
@@ -608,6 +609,8 @@ class NimueRepository private constructor(context: Context) {
     }
 
     suspend fun verifyKey(): KeyVerifyResponse = api.verifyKey()
+
+    suspend fun latestUpdate(repo: String?): AppUpdateDto = api.latestUpdate(repo)
 
     // ---- Account / usage / danger -----------------------------------------
 

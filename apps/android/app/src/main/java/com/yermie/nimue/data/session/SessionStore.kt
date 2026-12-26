@@ -6,6 +6,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.yermie.nimue.BuildConfig
 import com.yermie.nimue.data.NimueJson
+import com.yermie.nimue.data.UpdateCacheDto
 import com.yermie.nimue.data.UserSettingsDto
 import kotlinx.serialization.encodeToString
 
@@ -61,6 +62,15 @@ class SessionStore(context: Context) {
         get() = prefs.getString(KEY_UPDATE_REPO, BuildConfig.UPDATE_REPO) ?: BuildConfig.UPDATE_REPO
         set(value) = prefs.edit().putString(KEY_UPDATE_REPO, value).apply()
 
+    fun updateCheckCache(): UpdateCacheDto? {
+        val raw = prefs.getString(KEY_UPDATE_CACHE, null) ?: return null
+        return runCatching { NimueJson.decodeFromString<UpdateCacheDto>(raw) }.getOrNull()
+    }
+
+    fun saveUpdateCheckCache(cache: UpdateCacheDto) {
+        prefs.edit().putString(KEY_UPDATE_CACHE, NimueJson.encodeToString(cache)).apply()
+    }
+
     fun isLoggedIn(): Boolean = !token.isNullOrBlank() && !serverUrl.isNullOrBlank()
 
     fun settings(): UserSettingsDto {
@@ -103,5 +113,6 @@ class SessionStore(context: Context) {
         private const val KEY_HAS_AI_KEY = "has_ai_key"
         private const val KEY_ALARM_IDS = "scheduled_alarm_ids"
         private const val KEY_UPDATE_REPO = "update_repo"
+        private const val KEY_UPDATE_CACHE = "update_check_cache"
     }
 }

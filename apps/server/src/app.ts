@@ -13,6 +13,7 @@ import { taskRoutes } from './routes/tasks.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { aiRoutes } from './routes/ai.js';
 import { accountRoutes } from './routes/account.js';
+import { updateRoutes } from './routes/update.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const env = getEnv();
@@ -94,6 +95,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(calendarRoutes, { prefix: '/api' });
   await app.register(aiRoutes, { prefix: '/api' });
   await app.register(accountRoutes, { prefix: '/api' });
+  await app.register(updateRoutes, { prefix: '/api' });
 
   return app;
 }

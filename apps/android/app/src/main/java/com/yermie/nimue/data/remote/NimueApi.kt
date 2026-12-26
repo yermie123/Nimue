@@ -4,6 +4,7 @@ import com.yermie.nimue.data.ActionResolveResponse
 import com.yermie.nimue.data.ApiErrorBody
 import com.yermie.nimue.data.ApiErrorEnvelope
 import com.yermie.nimue.data.ApiException
+import com.yermie.nimue.data.AppUpdateDto
 import com.yermie.nimue.data.AuthMeResponse
 import com.yermie.nimue.data.CaptureRequest
 import com.yermie.nimue.data.CaptureResponse
@@ -196,6 +197,15 @@ class NimueApi(private val store: SessionStore) {
 
     suspend fun verifyKey(): KeyVerifyResponse =
         request(HttpMethod.Post, "/settings/verify-key", "{}")
+
+    suspend fun latestUpdate(repo: String?): AppUpdateDto {
+        val path = if (repo.isNullOrBlank()) {
+            "/update/latest"
+        } else {
+            "/update/latest?repo=${URLEncoder.encode(repo, "UTF-8")}"
+        }
+        return request(HttpMethod.Get, path)
+    }
 
     // ---- Sync --------------------------------------------------------------
 

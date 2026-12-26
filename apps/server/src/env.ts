@@ -40,6 +40,10 @@ const envSchema = z.object({
   CONTEXT_DIGEST_MIN_MESSAGES: z.coerce.number().int().positive().default(8),
   CONTEXT_DIGEST_MIN_CHARS: z.coerce.number().int().positive().default(1200),
   CONTEXT_DIGEST_KEEP_MESSAGES: z.coerce.number().int().positive().default(4),
+  GITHUB_API_BASE_URL: z.string().url().default('https://api.github.com'),
+  GITHUB_TOKEN: z.string().optional(),
+  UPDATE_REPO: z.string().default('yermie123/Nimue'),
+  UPDATE_CHECK_TTL_SECONDS: z.coerce.number().int().positive().default(900),
 });
 
 export type Env = z.infer<typeof envSchema>;

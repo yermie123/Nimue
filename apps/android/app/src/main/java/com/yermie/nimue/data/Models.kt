@@ -303,6 +303,27 @@ data class PromoteClarificationResponse(
 )
 
 @Serializable
+data class AppUpdateDto(
+    val version: String = "",
+    val tagName: String = "",
+    val downloadUrl: String = "",
+    val notes: String = "",
+    val htmlUrl: String? = null,
+    val publishedAt: String? = null,
+    val checkedAt: String? = null,
+)
+
+@Serializable
+data class UpdateCacheDto(
+    val repo: String,
+    val checkedAt: Long,
+    val version: String,
+    val tagName: String,
+    val downloadUrl: String,
+    val notes: String = "",
+)
+
+@Serializable
 data class SyncResponse(
     val serverTime: String = "",
     val settings: UserSettingsDto? = null,

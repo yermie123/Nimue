@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.yermie.nimue.BuildConfig
+import com.yermie.nimue.data.AppUpdateDto
+import com.yermie.nimue.data.UpdateCacheDto
+import com.yermie.nimue.data.session.SessionStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -19,47 +23,139 @@ data class UpdateInfo(
 )
 
 object UpdateManager {
-    suspend fun checkForUpdate(repo: String): UpdateInfo? = withContext(Dispatchers.IO) {
-        val trimmed = repo.trim().trim('/')
-        if (trimmed.isEmpty()) return@withContext null
-        val connection = URL("https://api.github.com/repos/$trimmed/releases/latest")
-            .openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 20_000
-            connection.requestMethod = "GET"
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "Nimue-Android/${BuildConfig.VERSION_NAME}")
-            val code = connection.responseCode
-            if (code == 404) return@withContext null
-            if (code != 200) throw IllegalStateException("GitHub returned HTTP $code")
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name")
-            val version = tag.removePrefix("v").trim()
-            val assets = json.optJSONArray("assets")
-            var downloadUrl: String? = null
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(i)
-                    val name = asset.optString("name")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        downloadUrl = asset.optString("browser_download_url")
-                        break
+    private const val CACHE_TTL_MS = 6 * 60 * 60 * 1000L
+
+    suspend fun checkForUpdate(
+        context: Context,
+        repo: String,
+        forceRefresh: Boolean = false,
+        serverFetch: (suspend () -> AppUpdateDto?)? = null,
+    ): UpdateInfo? {
+        val normalized = repo.trim().trim('/')
+        if (normalized.isEmpty()) return null
+        val store = SessionStore(context.applicationContext)
+        val now = System.currentTimeMillis()
+        val cached = store.updateCheckCache()?.takeIf { it.repo == normalized }
+        val cacheFresh = cached != null && now - cached.checkedAt < CACHE_TTL_MS
+
+        var latest: UpdateInfo? = null
+        if (!forceRefresh && cacheFresh && cached != null) {
+            latest = cached.toInfo()
+        } else {
+            var serverError: String? = null
+            if (serverFetch != null) {
+                try {
+                    val dto = serverFetch()
+                    val info = dto?.toInfo()
+                    if (info != null) {
+                        latest = info
+                        store.saveUpdateCheckCache(info.toCache(normalized, now))
+                    }
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (err: Exception) {
+                    serverError = err.message
+                }
+            }
+            if (latest == null) {
+                try {
+                    val info = fetchLatestDirect(normalized)
+                    latest = info
+                    store.saveUpdateCheckCache(info.toCache(normalized, now))
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (err: Exception) {
+                    if (cached != null) {
+                        latest = cached.toInfo()
+                    } else {
+                        val detail = listOfNotNull(serverError, err.message)
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                            .joinToString(" · ")
+                        throw IllegalStateException(
+                            detail.ifBlank { "Could not check for updates." },
+                        )
                     }
                 }
             }
-            if (version.isBlank() || downloadUrl.isNullOrBlank()) return@withContext null
-            if (isNewer(version, BuildConfig.VERSION_NAME)) {
-                UpdateInfo(
-                    version = version,
-                    tagName = tag,
-                    downloadUrl = downloadUrl,
-                    notes = json.optString("body"),
-                )
-            } else {
-                null
+        }
+
+        val release = latest ?: return null
+        return if (isNewer(release.version, BuildConfig.VERSION_NAME)) release else null
+    }
+
+    private fun AppUpdateDto.toInfo(): UpdateInfo? {
+        if (version.isBlank() || tagName.isBlank() || downloadUrl.isBlank()) return null
+        return UpdateInfo(
+            version = version,
+            tagName = tagName,
+            downloadUrl = downloadUrl,
+            notes = notes,
+        )
+    }
+
+    private fun UpdateCacheDto.toInfo(): UpdateInfo = UpdateInfo(
+        version = version,
+        tagName = tagName,
+        downloadUrl = downloadUrl,
+        notes = notes,
+    )
+
+    private fun UpdateInfo.toCache(repo: String, checkedAt: Long): UpdateCacheDto = UpdateCacheDto(
+        repo = repo,
+        checkedAt = checkedAt,
+        version = version,
+        tagName = tagName,
+        downloadUrl = downloadUrl,
+        notes = notes,
+    )
+
+    /**
+     * Fallback that avoids api.github.com entirely (so it is not subject to the
+     * 60-requests/hour unauthenticated API limit): follow the public
+     * /releases/latest redirect to the tag, then use the workflow's asset naming.
+     */
+    private suspend fun fetchLatestDirect(repo: String): UpdateInfo = withContext(Dispatchers.IO) {
+        val connection = URL("https://github.com/$repo/releases/latest")
+            .openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 20_000
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("User-Agent", "Nimue-Android/${BuildConfig.VERSION_NAME}")
+            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml")
+            val code = connection.responseCode
+            if (code == 404) throw IllegalStateException("No releases found for $repo.")
+            if (code == 403 || code == 429) {
+                throw IllegalStateException("GitHub rate limit reached. Try again later.")
             }
+            if (code !in 300..399) {
+                throw IllegalStateException("Update check failed (HTTP $code).")
+            }
+            val location = connection.getHeaderField("Location")
+            if (location.isNullOrBlank()) {
+                throw IllegalStateException("GitHub did not return a latest-release redirect.")
+            }
+            val tag = location
+                .substringAfter("/releases/tag/", "")
+                .substringBefore("?")
+                .substringBefore("#")
+                .trim('/')
+            if (tag.isBlank()) {
+                throw IllegalStateException("Could not read the latest release tag.")
+            }
+            val version = tag.removePrefix("v").removePrefix("V").trim()
+            if (version.isBlank()) {
+                throw IllegalStateException("The latest release tag has no version.")
+            }
+            UpdateInfo(
+                version = version,
+                tagName = tag,
+                downloadUrl = "https://github.com/$repo/releases/download/$tag/nimue-$version.apk",
+                notes = "",
+            )
         } finally {
             connection.disconnect()
         }

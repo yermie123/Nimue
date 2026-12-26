@@ -154,7 +154,14 @@ fun SettingsScreen(
                         updateProgress = 0
                         scope.launch {
                             try {
-                                val info = UpdateManager.checkForUpdate(updateRepo)
+                                val info = UpdateManager.checkForUpdate(
+                                    context = context.applicationContext,
+                                    repo = updateRepo,
+                                    forceRefresh = true,
+                                    serverFetch = {
+                                        if (repo.isLoggedIn()) repo.latestUpdate(updateRepo) else null
+                                    },
+                                )
                                 updateInfo = info
                                 updateStatus = if (info == null) {
                                     "You're on the latest version."
