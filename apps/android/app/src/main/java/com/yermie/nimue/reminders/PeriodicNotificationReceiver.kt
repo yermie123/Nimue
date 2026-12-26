@@ -98,34 +98,41 @@ class PeriodicNotificationReceiver : BroadcastReceiver() {
             PackageManager.PERMISSION_GRANTED
 
     private fun buildMessage(tasks: List<TaskEntity>, events: List<EventEntity>, slot: String): String {
-        val taskTitles = tasks.filter { it.status == "todo" }.take(2).map { "“${it.title}”" }
-        val eventText = events.firstOrNull()?.let { event ->
-            val time = runCatching {
-                Instant.parse(event.startsAt)
+        fun timeOfDay(iso: String?): String? {
+            if (iso.isNullOrBlank()) return null
+            return runCatching {
+                Instant.parse(iso)
                     .atZone(ZoneId.systemDefault())
                     .format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
             }.getOrNull()
+        }
+        val taskBits = tasks.filter { it.status == "todo" }.take(2).map { task ->
+            val time = timeOfDay(task.scheduledStart ?: task.dueAt)
+            if (time != null) "“${task.title}” at $time" else "“${task.title}”"
+        }
+        val eventText = events.firstOrNull()?.let { event ->
+            val time = timeOfDay(event.startsAt)
             if (time != null) "“${event.title}” at $time" else "“${event.title}”"
         }
         val pertinent = buildList {
-            if (taskTitles.isNotEmpty()) add("tasks like ${taskTitles.joinToString(" and ")}")
+            if (taskBits.isNotEmpty()) add("tasks ${taskBits.joinToString(" and ")}")
             if (eventText != null) add("$eventText on your calendar")
-        }.joinToString(", and ")
+        }.joinToString("; ")
         val hour = slot.substringBefore(':').toIntOrNull() ?: java.time.LocalTime.now().hour
         val seed = LocalDate.now().dayOfYear * 31 + hour
         if (pertinent.isEmpty()) {
-            val calm = listOf(
-                "A quiet check-in from Nimue: your list is clear right now. Take a breath and enjoy the space — I’m here whenever you need me.",
-                "Nimue here — nothing pressing is waiting for you at the moment. A good time to rest or think ahead; I’m here if you want to talk anything through.",
-                "Just popping in: nothing urgent is on your radar right now. Hope your day is treating you kindly — I’m here when you need a hand.",
+            val clear = listOf(
+                "Nimue: no tasks or events are due today. Your schedule is clear.",
+                "Nimue update: nothing is pending on your list right now.",
+                "Nimue: your schedule is clear for the rest of today.",
             )
-            return calm[Math.floorMod(seed, calm.size)]
+            return clear[Math.floorMod(seed, clear.size)]
         }
         val templates = listOf(
-            "A little check-in from Nimue: on your radar right now are $pertinent. I’m here if you’d like to talk any of it through.",
-            "Thinking of you — the things that matter most today are $pertinent. One step at a time; I’ve got your back.",
-            "Quick secretary update from Nimue: $pertinent. Tell me if you want to reshuffle anything, and we’ll make it feel manageable.",
-            "Nimue here, gently keeping you company: $pertinent. No pressure — just a small reminder that I’m here to help.",
+            "Nimue update: $pertinent.",
+            "Your brief from Nimue: $pertinent.",
+            "On your radar: $pertinent.",
+            "Nimue check-in: $pertinent. Open the app for full details.",
         )
         return templates[Math.floorMod(seed, templates.size)]
     }

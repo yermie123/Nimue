@@ -14,7 +14,9 @@ describe.skipIf(!testUrl)('Streaming and memory e2e (mock OpenRouter)', () => {
   let mockServer: Server;
   let cookie = '';
   let conversationId = '';
-  let mode: 'text' | 'tool' | 'condense' = 'text';
+  let mode: 'text' | 'tool' | 'reminders' | 'condense' = 'text';
+  let toolTaskId = '';
+  let toolReminderOffsets: number[] = [];
   const calls: MockCall[] = [];
   let email = '';
   const password = 'password123';
@@ -84,6 +86,43 @@ describe.skipIf(!testUrl)('Streaming and memory e2e (mock OpenRouter)', () => {
                 delta: {
                   tool_calls: [
                     { index: 0, function: { arguments: JSON.stringify({ title: 'Buy milk' }) } },
+                  ],
+                },
+              },
+            ],
+          });
+          finish('tool_calls');
+        } else if (mode === 'reminders') {
+          send({
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: 'call_r',
+                      type: 'function',
+                      function: { name: 'set_task_reminders', arguments: '' },
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+          send({
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      function: {
+                        arguments: JSON.stringify({
+                          taskId: toolTaskId,
+                          reminderOffsets: toolReminderOffsets,
+                        }),
+                      },
+                    },
                   ],
                 },
               },
@@ -185,6 +224,69 @@ describe.skipIf(!testUrl)('Streaming and memory e2e (mock OpenRouter)', () => {
 
     const tasks = await app.inject({ method: 'GET', url: '/api/tasks', headers: { cookie } });
     expect(tasks.json().tasks.some((t: { title: string }) => t.title === 'Buy milk')).toBe(true);
+  });
+
+  it('adds and removes task reminders via assistant tools and confirmation', async () => {
+    const create = await app.inject({
+      method: 'POST',
+      url: '/api/tasks',
+      headers: { cookie },
+      payload: {
+        title: 'Call bank',
+        description: '',
+        dueAt: new Date(Date.now() + 3_600_000).toISOString(),
+        reminderSpec: [{ id: 'r1', mode: 'relative', offsetMinutes: 10 }],
+        source: 'web',
+      },
+    });
+    expect(create.statusCode).toBe(200);
+    toolTaskId = create.json().task.id;
+
+    async function runReminderToolTurn(offsets: number[]) {
+      toolReminderOffsets = offsets;
+      mode = 'reminders';
+      const turn = await app.inject({
+        method: 'POST',
+        url: '/api/chat/stream',
+        headers: { cookie },
+        payload: {
+          conversationId,
+          message: offsets.length
+            ? 'Remind me about Call bank 15 minutes before'
+            : 'Remove reminders from Call bank',
+        },
+      });
+      expect(turn.statusCode).toBe(200);
+      const donePayload = JSON.parse(
+        turn.body.split('event: done\ndata: ')[1]?.split('\n\n')[0] ?? '{}',
+      );
+      expect(donePayload.pendingActions.length).toBeGreaterThanOrEqual(1);
+      const actionId = donePayload.pendingActions[0].id as string;
+      const confirm = await app.inject({
+        method: 'POST',
+        url: `/api/actions/${actionId}/confirm`,
+        headers: { cookie },
+        payload: {},
+      });
+      expect(confirm.statusCode).toBe(200);
+    }
+
+    await runReminderToolTurn([]);
+    let task = await app.inject({
+      method: 'GET',
+      url: `/api/tasks/${toolTaskId}`,
+      headers: { cookie },
+    });
+    expect(task.json().task.reminderSpec).toEqual([]);
+
+    await runReminderToolTurn([15]);
+    task = await app.inject({
+      method: 'GET',
+      url: `/api/tasks/${toolTaskId}`,
+      headers: { cookie },
+    });
+    expect(task.json().task.reminderSpec.length).toBe(1);
+    expect(task.json().task.reminderSpec[0].offsetMinutes).toBe(15);
   });
 
   it('streams a quick review and stores it in the conversation', async () => {

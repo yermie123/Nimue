@@ -348,8 +348,9 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
 - **AI actions through conversation** use a toolset shared by chat/review/capture:
   - Applied immediately: `create_task`, `create_event`, `add_clarification`, `promote_clarification`.
   - Proposed and awaiting confirmation: `update_task`, `complete_task`, `delete_task`,
-    `update_event`, `delete_event`. Pending actions are stored in `pending_actions` and confirmed
-    or rejected in the app/web.
+    `update_event`, `delete_event`, `set_task_reminders`, `set_event_reminders`. Reminder offsets
+    can be added, changed, or cleared (`[]`) on request; pending actions are stored in
+    `pending_actions` and confirmed or rejected in the app/web.
 - **Spoken review** (`POST /api/review`, streamed via `POST /api/review/stream`) generates a concise
   spoken review prioritising overdue, today, highlights, recent edits and Clarify items, in a
   `quick` (max ~60 words, used by the home “Quick review / meeting” button) or `full` mode.
@@ -357,17 +358,18 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
   (default Gemini 3.8 Flash Lite TTS, `Leda`, British accent) and returns WAV bytes. Clients play
   sentence chunks as they arrive (MediaPlayer queue on Android; HTMLAudio queue on web).
 - **Reminders**: tasks and events carry `reminder_spec` (relative offsets or absolute times). The
-  server pre-generates a pool of four distinct, warm, caring secretary-style `reminder_messages`
-  (each one or two sentences, ~140–240 characters) in the tone of the most recent conversation
-  (e.g. calming if the user seems panicked; uses the latest `vibe` memory and recent messages), with
-  distinct caring fallback variants when AI is unavailable. Android picks a different variant per
-  reminder/occurrence so repeated reminders for the same task/event don't repeat the same wording,
-  schedules local notifications via AlarmManager (exact when permitted), reschedules on boot/time
-  changes/sync, and respects optional quiet hours.
+  server pre-generates a pool of four distinct `reminder_messages` (one or two practical sentences,
+  ~120–220 characters) in the voice of a competent, warm real-life secretary — respectful and
+  informative, never patronizing or overly emotional. Messages include the title and time and,
+  when useful, relevant context (nearby tasks, upcoming events, recent conversation details from
+  the latest `vibe` memory/messages), with distinct fallback variants when AI is unavailable.
+  Android picks a different variant per reminder/occurrence so repeated reminders for the same
+  task/event don't repeat the same wording, schedules local notifications via AlarmManager (exact
+  when permitted), reschedules on boot/time changes/sync, and respects optional quiet hours.
 - **Occasional notifications** (Settings → Occasional notifications on web and Android): opt-in
   check-ins at up to 8 preferred times (`HH:mm`). Android schedules a daily local notification per
-  time (quiet hours respected) that briefly mentions the most pertinent tasks and events for the
-  day, with varied caring phrasing. Settings sync from the server to Android on `/api/sync`.
+  time (quiet hours respected) with a professional briefing of the most pertinent tasks and events
+  for the day. Settings sync from the server to Android on `/api/sync`.
 - **Branding**: the Nimue “Lady of the Lake” logo lives at `assets/nimue-logo.svg` (crescent moon,
   luminous drop, lake waves). It is used as the web favicon/logo and as the Android launcher icon
   and in-app brand mark (`ic_nimue_logo`).
@@ -377,10 +379,15 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
 - Custom in-app/web/widget calendar only (no external calendar integrations yet).
 - **Standalone events** (meetings/appointments) live in their own `events` table with
   title, description, location, start/end, all-day, category, recurrence and reminders.
+- **Tasks vs events**: a task is an actionable item (status, priority, category, completion,
+  edit history) that may carry a deadline (`dueAt`) and/or a planned block (`scheduledStart`);
+  an event is a calendar commitment (start/end, location) with no completion state. Both share
+  recurrence and reminders. On the calendar, tasks with a due/scheduled date appear alongside
+  events (with their time shown in the selected day's TASKS section on Android); tasks remain in
+  the task list while events only appear on the calendar.
 - The calendar view aggregates events and tasks with scheduled/due dates. In the Android app the
   calendar has month (default) and week views with soft event/task dots on days (larger dots in the
-  week view), and tapping a task or event in the selected day opens the editor for it. Tasks remain
-  in their own list; events only appear on the calendar.
+  week view), and tapping a task or event in the selected day opens the editor for it.
 
 ### Android specifics
 

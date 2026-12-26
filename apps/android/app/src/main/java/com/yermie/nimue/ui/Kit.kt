@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -73,41 +74,49 @@ fun SectionCard(
 fun DateTimeField(
     label: String,
     iso: String?,
+    modifier: Modifier = Modifier,
     onChange: (String?) -> Unit,
 ) {
     val context = LocalContext.current
-    Column {
+    Column(modifier) {
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = {
-                val current = isoToLocalDateTime(iso) ?: LocalDateTime.now()
-                DatePickerDialog(
-                    context,
-                    { _, year, month, day ->
-                        TimePickerDialog(
-                            context,
-                            { _, hour, minute ->
-                                onChange(
-                                    localDateTimeToIso(
-                                        LocalDateTime.of(year, month + 1, day, hour, minute),
-                                    ),
-                                )
-                            },
-                            current.hour,
-                            current.minute,
-                            true,
-                        ).show()
-                    },
-                    current.year,
-                    current.monthValue - 1,
-                    current.dayOfMonth,
-                ).show()
-            }) {
-                Text(if (iso == null) "Pick date & time" else formatDateTime(iso))
+            OutlinedButton(
+                modifier = Modifier.weight(1f).height(40.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                onClick = {
+                    val current = isoToLocalDateTime(iso) ?: LocalDateTime.now()
+                    DatePickerDialog(
+                        context,
+                        { _, year, month, day ->
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    onChange(
+                                        localDateTimeToIso(
+                                            LocalDateTime.of(year, month + 1, day, hour, minute),
+                                        ),
+                                    )
+                                },
+                                current.hour,
+                                current.minute,
+                                true,
+                            ).show()
+                        },
+                        current.year,
+                        current.monthValue - 1,
+                        current.dayOfMonth,
+                    ).show()
+                },
+            ) {
+                Text(
+                    if (iso == null) "Pick date & time" else formatDateTime(iso),
+                    maxLines = 1,
+                )
             }
             if (iso != null) {
                 TextButton(onClick = { onChange(null) }) { Text("Clear") }

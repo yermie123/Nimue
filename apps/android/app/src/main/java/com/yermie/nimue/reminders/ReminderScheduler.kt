@@ -168,10 +168,10 @@ object ReminderScheduler {
         }.getOrNull()
         val at = if (time != null) " at $time" else ""
         return listOf(
-            "A gentle reminder from Nimue: “$title” is coming up$at. I’m here if you need a hand — take it one step at a time.",
-            "Nimue here, just checking in about “$title”$at. You’ve got this, and I’m right here if you want to talk it through.",
-            "Keeping “$title” on your radar$at. No rush — one small step is enough, and I can help with the rest.",
-            "A caring nudge about “$title”$at. Take a breath, do what you can, and be kind to yourself — I’m rooting for you.",
+            "Reminder: “$title” is due$at. The details are saved in Nimue if you need to adjust them.",
+            "“$title” is due$at. Open Nimue to review the task or change the reminder.",
+            "Heads-up: “$title”$at is on your schedule. Open Nimue for the full details and related notes.",
+            "Nimue reminder — “$title”$at. Open Nimue if you need the details or want to reschedule.",
         )
     }
 

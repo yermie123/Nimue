@@ -3,12 +3,15 @@ package com.yermie.nimue.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -22,6 +25,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -48,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -142,6 +148,9 @@ fun TasksScreen(
                     ) { Text("Talk") }
                     OutlinedButton(
                         modifier = Modifier.weight(1f).height(48.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = Color(0xFFF6B26B),
+                        ),
                         onClick = { onOpenVoice("review") },
                     ) { Text("Review") }
                 }
@@ -387,6 +396,7 @@ private fun TaskRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskEditDialog(
     task: TaskEntity,
@@ -413,117 +423,158 @@ fun TaskEditDialog(
     var categoryMenu by remember { mutableStateOf(false) }
     var recurrenceMenu by remember { mutableStateOf(false) }
     var priorityMenu by remember { mutableStateOf(false) }
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
+            modifier = Modifier.fillMaxWidth().heightIn(max = maxDialogHeight),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("Edit task", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Title (simple list line)") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Description (what Nimue knows)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2,
-                    maxLines = 5,
-                )
 
-                // Category
-                val categoryName = categories.firstOrNull { it.id == categoryId }?.name ?: "No category"
-                OutlinedButton(onClick = { categoryMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Category: $categoryName")
-                }
-                DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("No category") },
-                        onClick = { categoryId = null; categoryMenu = false },
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Title (simple list line)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    categories.forEach { cat ->
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it },
+                        label = { Text("Description (what Nimue knows)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4,
+                    )
+
+                    val categoryName =
+                        categories.firstOrNull { it.id == categoryId }?.name ?: "No category"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f).height(40.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            onClick = { categoryMenu = true },
+                        ) { Text("Category: $categoryName", maxLines = 1) }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f).height(40.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            onClick = { priorityMenu = true },
+                        ) {
+                            Text(
+                                "Priority: ${priority.replaceFirstChar { it.uppercase() }}",
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text(cat.name) },
-                            onClick = { categoryId = cat.id; categoryMenu = false },
+                            text = { Text("No category") },
+                            onClick = { categoryId = null; categoryMenu = false },
                         )
+                        categories.forEach { cat ->
+                            DropdownMenuItem(
+                                text = { Text(cat.name) },
+                                onClick = { categoryId = cat.id; categoryMenu = false },
+                            )
+                        }
                     }
-                }
-
-                OutlinedButton(onClick = { priorityMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Priority: ${priority.replaceFirstChar { it.uppercase() }}")
-                }
-                DropdownMenu(expanded = priorityMenu, onDismissRequest = { priorityMenu = false }) {
-                    listOf("low", "medium", "high").forEach { p ->
-                        DropdownMenuItem(
-                            text = { Text(p.replaceFirstChar { it.uppercase() }) },
-                            onClick = { priority = p; priorityMenu = false },
-                        )
+                    DropdownMenu(
+                        expanded = priorityMenu,
+                        onDismissRequest = { priorityMenu = false },
+                    ) {
+                        listOf("low", "medium", "high").forEach { p ->
+                            DropdownMenuItem(
+                                text = { Text(p.replaceFirstChar { it.uppercase() }) },
+                                onClick = { priority = p; priorityMenu = false },
+                            )
+                        }
                     }
-                }
 
-                DateTimeField("Due", dueAt) { dueAt = it }
-                DateTimeField("Scheduled start", scheduledStart) { scheduledStart = it }
-
-                val recurrenceLabel = RECURRENCE_OPTIONS.firstOrNull { it.second == recurrenceRule }?.first
-                    ?: if (recurrenceRule.isBlank()) "Does not repeat" else "Custom: $recurrenceRule"
-                OutlinedButton(onClick = { recurrenceMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Repeats: $recurrenceLabel")
-                }
-                DropdownMenu(expanded = recurrenceMenu, onDismissRequest = { recurrenceMenu = false }) {
-                    RECURRENCE_OPTIONS.forEach { (label, rule) ->
-                        DropdownMenuItem(
-                            text = { Text(label) },
-                            onClick = { recurrenceRule = rule; recurrenceMenu = false },
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        DateTimeField(
+                            label = "Due",
+                            iso = dueAt,
+                            modifier = Modifier.weight(1f),
+                        ) { dueAt = it }
+                        DateTimeField(
+                            label = "Scheduled start",
+                            iso = scheduledStart,
+                            modifier = Modifier.weight(1f),
+                        ) { scheduledStart = it }
                     }
-                }
 
-                Text(
-                    "Reminders",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    REMINDER_OFFSET_PRESETS.forEach { (offset, label) ->
-                        FilterChip(
-                            selected = offset in reminderOffsets,
-                            onClick = {
-                                reminderOffsets = if (offset in reminderOffsets) reminderOffsets - offset
-                                else reminderOffsets + offset
-                            },
-                            label = { Text(label) },
-                        )
+                    val recurrenceLabel =
+                        RECURRENCE_OPTIONS.firstOrNull { it.second == recurrenceRule }?.first
+                            ?: if (recurrenceRule.isBlank()) "Does not repeat"
+                            else "Custom: $recurrenceRule"
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        onClick = { recurrenceMenu = true },
+                    ) { Text("Repeats: $recurrenceLabel", maxLines = 1) }
+                    DropdownMenu(
+                        expanded = recurrenceMenu,
+                        onDismissRequest = { recurrenceMenu = false },
+                    ) {
+                        RECURRENCE_OPTIONS.forEach { (label, rule) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = { recurrenceRule = rule; recurrenceMenu = false },
+                            )
+                        }
                     }
-                }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = highlighted, onCheckedChange = { highlighted = it })
-                    Spacer(Modifier.width(8.dp))
-                    Text("Highlight on widget")
-                }
-
-                if (task.reminderMessage != null) {
                     Text(
-                        "Reminder message: “${task.reminderMessage}”",
+                        "Reminders",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        REMINDER_OFFSET_PRESETS.forEach { (offset, label) ->
+                            FilterChip(
+                                selected = offset in reminderOffsets,
+                                onClick = {
+                                    reminderOffsets = if (offset in reminderOffsets) {
+                                        reminderOffsets - offset
+                                    } else {
+                                        reminderOffsets + offset
+                                    }
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(checked = highlighted, onCheckedChange = { highlighted = it })
+                        Spacer(Modifier.width(8.dp))
+                        Text("Highlight on widget")
+                    }
                 }
 
-                Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onDelete) {
@@ -533,50 +584,45 @@ fun TaskEditDialog(
                             tint = MaterialTheme.colorScheme.error,
                         )
                     }
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            onClick = onDismiss,
-                        ) { Text("Cancel") }
-                        Button(
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            enabled = title.isNotBlank(),
-                            onClick = {
-                                val existing = dto.reminderSpec
-                                val reminderSpec = reminderOffsets.sorted().map { offset ->
-                                    existing.firstOrNull {
-                                        it.mode == "relative" && it.offsetMinutes == offset
-                                    } ?: ReminderSpecDto(
-                                        id = UUID.randomUUID().toString(),
-                                        mode = "relative",
-                                        offsetMinutes = offset,
-                                        label = REMINDER_OFFSET_PRESETS.firstOrNull { it.first == offset }?.second,
-                                    )
-                                }
-                                onSave(
-                                    UpdateTaskBody(
-                                        title = title.trim(),
-                                        description = description,
-                                        categoryId = categoryId,
-                                        priority = priority,
-                                        dueAt = dueAt,
-                                        scheduledStart = scheduledStart,
-                                        scheduledEnd = task.scheduledEnd,
-                                        allDay = task.allDay,
-                                        recurrenceRule = recurrenceRule.ifBlank { null },
-                                        recurrenceTimezone = if (recurrenceRule.isNotBlank()) {
-                                            repoTimezone()
-                                        } else null,
-                                        reminderSpec = reminderSpec,
-                                        highlighted = highlighted,
-                                    ),
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        onClick = onDismiss,
+                    ) { Text("Cancel") }
+                    Button(
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        enabled = title.isNotBlank(),
+                        onClick = {
+                            val existing = dto.reminderSpec
+                            val reminderSpec = reminderOffsets.sorted().map { offset ->
+                                existing.firstOrNull {
+                                    it.mode == "relative" && it.offsetMinutes == offset
+                                } ?: ReminderSpecDto(
+                                    id = UUID.randomUUID().toString(),
+                                    mode = "relative",
+                                    offsetMinutes = offset,
+                                    label = REMINDER_OFFSET_PRESETS.firstOrNull { it.first == offset }?.second,
                                 )
-                            },
-                        ) { Text("Save") }
-                    }
+                            }
+                            onSave(
+                                UpdateTaskBody(
+                                    title = title.trim(),
+                                    description = description,
+                                    categoryId = categoryId,
+                                    priority = priority,
+                                    dueAt = dueAt,
+                                    scheduledStart = scheduledStart,
+                                    scheduledEnd = task.scheduledEnd,
+                                    allDay = task.allDay,
+                                    recurrenceRule = recurrenceRule.ifBlank { null },
+                                    recurrenceTimezone = if (recurrenceRule.isNotBlank()) {
+                                        repoTimezone()
+                                    } else null,
+                                    reminderSpec = reminderSpec,
+                                    highlighted = highlighted,
+                                ),
+                            )
+                        },
+                    ) { Text("Save") }
                 }
             }
         }

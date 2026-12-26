@@ -103,6 +103,18 @@ const updateEventArgsSchema = z.object({
   reason: z.string().max(500).optional(),
 });
 
+const setTaskRemindersArgsSchema = z.object({
+  taskId: z.string().uuid(),
+  reminderOffsets: z.array(z.number().int().min(0).max(525600)).max(10),
+  reason: z.string().max(500).optional(),
+});
+
+const setEventRemindersArgsSchema = z.object({
+  eventId: z.string().uuid(),
+  reminderOffsets: z.array(z.number().int().min(0).max(525600)).max(10),
+  reason: z.string().max(500).optional(),
+});
+
 const addClarificationArgsSchema = z.object({
   text: z.string().trim().min(1).max(2000),
   note: z.string().max(2000).nullish(),
@@ -141,7 +153,8 @@ const taskFieldsSchema = {
   reminderOffsets: {
     type: 'array',
     items: { type: 'integer' },
-    description: 'Reminder offsets in minutes before the due/scheduled time (e.g. [0,10,60,1440]).',
+    description:
+      'Reminder offsets in minutes before the due/scheduled time (e.g. [0,10,60,1440]). Requires dueAt or scheduledStart to fire. Pass [] to remove all reminders; omit for none.',
   },
   highlighted: { type: 'boolean' },
 } as const;
@@ -238,9 +251,58 @@ export const AI_TOOLS: OpenRouterTool[] = [
           categoryId: { type: 'string' },
           categoryName: { type: 'string' },
           recurrenceRule: { type: 'string' },
-          reminderOffsets: { type: 'array', items: { type: 'integer' } },
+          reminderOffsets: {
+            type: 'array',
+            items: { type: 'integer' },
+            description:
+              'Reminder offsets in minutes before startsAt (e.g. [0,10,60]). Pass [] to remove all reminders.',
+          },
         },
         required: ['title', 'startsAt'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'set_task_reminders',
+      description:
+        'Set, change, or remove notifications/reminders for an existing task. Use reminderOffsets in minutes before the due/scheduled time, or [] to remove all reminders. Stages a pending action needing user confirmation.',
+      parameters: {
+        type: 'object',
+        properties: {
+          taskId: { type: 'string', description: 'Task UUID from the current task list.' },
+          reminderOffsets: {
+            type: 'array',
+            items: { type: 'integer' },
+            description:
+              'Minutes before the due/scheduled time (e.g. [0, 10, 60, 1440]). Empty [] removes all reminders.',
+          },
+          reason: { type: 'string' },
+        },
+        required: ['taskId', 'reminderOffsets'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'set_event_reminders',
+      description:
+        'Set, change, or remove notifications/reminders for an existing calendar event. Use reminderOffsets in minutes before the event start, or [] to remove all reminders. Stages a pending action needing user confirmation.',
+      parameters: {
+        type: 'object',
+        properties: {
+          eventId: { type: 'string', description: 'Event UUID from the current calendar context.' },
+          reminderOffsets: {
+            type: 'array',
+            items: { type: 'integer' },
+            description:
+              'Minutes before the event start (e.g. [0, 10, 60]). Empty [] removes all reminders.',
+          },
+          reason: { type: 'string' },
+        },
+        required: ['eventId', 'reminderOffsets'],
       },
     },
   },
@@ -265,7 +327,12 @@ export const AI_TOOLS: OpenRouterTool[] = [
               allDay: { type: 'boolean' },
               categoryId: { type: 'string' },
               recurrenceRule: { type: 'string' },
-              reminderOffsets: { type: 'array', items: { type: 'integer' } },
+              reminderOffsets: {
+                type: 'array',
+                items: { type: 'integer' },
+                description:
+                  'Replacement reminder offsets in minutes before startsAt. Pass [] to remove all reminders.',
+              },
             },
           },
           reason: { type: 'string' },
@@ -339,6 +406,14 @@ export function buildReminderSpec(offsets: number[] | undefined | null): Reminde
   }));
 }
 
+function describeReminderOffsets(offsets: number[]): string {
+  if (offsets.length === 0) return 'no reminders';
+  return [...offsets]
+    .sort((a, b) => a - b)
+    .map((offset) => (offset === 0 ? 'at time' : `${offset} min before`))
+    .join(', ');
+}
+
 export async function resolveCategoryId(
   userId: string,
   categoryId?: string | null,
@@ -384,6 +459,7 @@ function describeTaskChange(existing: { title: string }, patch: Record<string, u
     allDay: 'all-day',
     recurrenceRule: 'recurrence',
     reminderOffsets: 'reminders',
+    reminderSpec: 'reminders',
     highlighted: 'highlighted',
     status: 'status',
   };
@@ -478,6 +554,44 @@ export async function executeToolCall(
         name,
         { taskId: args.taskId, patch, reason: args.reason },
         describeTaskChange(existing, patch as Record<string, unknown>),
+      );
+    }
+    case 'set_task_reminders': {
+      const args = parseArgs(setTaskRemindersArgsSchema, rawArgs);
+      const existing = await getTaskOrThrow(user.id, args.taskId);
+      const summary =
+        args.reminderOffsets.length === 0
+          ? `Remove all reminders from task “${existing.title}”`
+          : `Set reminders for task “${existing.title}” (${describeReminderOffsets(args.reminderOffsets)})`;
+      return stageAction(
+        user,
+        conversationId,
+        'update_task',
+        {
+          taskId: args.taskId,
+          patch: { reminderSpec: buildReminderSpec(args.reminderOffsets) },
+          reason: args.reason,
+        },
+        summary,
+      );
+    }
+    case 'set_event_reminders': {
+      const args = parseArgs(setEventRemindersArgsSchema, rawArgs);
+      const existing = await getEventOrThrow(user.id, args.eventId);
+      const summary =
+        args.reminderOffsets.length === 0
+          ? `Remove all reminders from event “${existing.title}”`
+          : `Set reminders for event “${existing.title}” (${describeReminderOffsets(args.reminderOffsets)})`;
+      return stageAction(
+        user,
+        conversationId,
+        'update_event',
+        {
+          eventId: args.eventId,
+          patch: { reminderSpec: buildReminderSpec(args.reminderOffsets) },
+          reason: args.reason,
+        },
+        summary,
       );
     }
     case 'complete_task': {

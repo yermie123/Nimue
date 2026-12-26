@@ -260,8 +260,9 @@ fun CalendarScreen(
                 ) { Text("Add event") }
             },
         ) {
-            val dayEvents = eventsByDay[selectedDate].orEmpty()
+            val dayEvents = eventsByDay[selectedDate].orEmpty().sortedBy { it.startsAt }
             val dayTasks = tasksByDay[selectedDate].orEmpty()
+                .sortedBy { it.scheduledStart ?: it.dueAt ?: "" }
             if (dayEvents.isEmpty() && dayTasks.isEmpty()) {
                 Text(
                     "Nothing scheduled for this day.",
@@ -269,25 +270,39 @@ fun CalendarScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (dayEvents.isNotEmpty()) {
+                Text(
+                    "EVENTS",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = EventDotColor,
+                )
+            }
             dayEvents.forEach { event ->
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { openEventEditor(event.toDto()) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(EventDotColor))
-                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        formatTime(event.startsAt),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = EventDotColor,
+                        modifier = Modifier.width(48.dp),
+                    )
                     Column(Modifier.weight(1f)) {
                         Text(event.title, style = MaterialTheme.typography.bodyLarge)
                         val details = buildList {
-                            add(formatTime(event.startsAt))
                             if (event.location != null) add(event.location)
                             if (event.recurrenceRule != null) add("repeats")
                         }.joinToString(" · ")
-                        Text(
-                            details,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (details.isNotBlank()) {
+                            Text(
+                                details,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         if (event.description.isNotBlank()) {
                             Text(
                                 event.description,
@@ -313,24 +328,38 @@ fun CalendarScreen(
                     }
                 }
             }
+            if (dayTasks.isNotEmpty()) {
+                if (dayEvents.isNotEmpty()) Spacer(Modifier.height(4.dp))
+                Text(
+                    "TASKS",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TaskDotColor,
+                )
+            }
             dayTasks.forEach { task ->
+                val taskTime = formatTime(task.scheduledStart ?: task.dueAt)
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { editingTask = task },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(TaskDotColor))
-                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        taskTime.ifBlank { "—" },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TaskDotColor,
+                        modifier = Modifier.width(48.dp),
+                    )
                     Column(Modifier.weight(1f)) {
                         Text(
                             (if (task.status == "done") "✓ " else "") + task.title,
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         val details = buildList {
-                            add(
-                                if (task.scheduledStart != null) "scheduled ${formatTime(task.scheduledStart)}"
-                                else "due ${formatTime(task.dueAt)}",
-                            )
+                            add(if (task.scheduledStart != null) "scheduled" else "due")
                             describeRecurrence(task.recurrenceRule)?.let { add(it) }
+                            task.reminderSpecJson.takeIf { it.isNotBlank() && it != "[]" }
+                                ?.let { add("reminders") }
                         }.joinToString(" · ")
                         Text(
                             details,

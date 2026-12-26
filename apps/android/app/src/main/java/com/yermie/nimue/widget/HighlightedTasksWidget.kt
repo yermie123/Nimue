@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.LocalContext
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -52,14 +51,24 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val WidgetBg = Color(0xFF14172A)
-private val WidgetPanel = Color(0xFF1C213B)
-private val WidgetAccent = Color(0xFF8B9DFF)
-private val WidgetAccentSoft = Color(0xFF2A3260)
-private val WidgetText = Color(0xFFEEF1FF)
-private val WidgetMuted = Color(0xFF9AA3C7)
-private val WidgetTaskColor = Color(0xFF8FD3B4)
-private val WidgetEventColor = Color(0xFFB3A6FF)
+private val WidgetBg = Color(0xFF0F1330)
+private val WidgetPanel = Color(0xFF1B2246)
+private val WidgetPanelBright = Color(0xFF232B58)
+private val WidgetInk = Color(0xFF0B0E1C)
+private val WidgetText = Color(0xFFF0F2FF)
+private val WidgetMuted = Color(0xFFA5AED4)
+private val WidgetPeriwinkle = Color(0xFF9AA8FF)
+private val WidgetPeriwinkleSoft = Color(0xFF2C3670)
+private val WidgetMint = Color(0xFF7FE0B4)
+private val WidgetMintSoft = Color(0xFF1C4A40)
+private val WidgetPeach = Color(0xFFF6B26B)
+private val WidgetPeachSoft = Color(0xFF43311F)
+private val WidgetLilac = Color(0xFFC3A6FF)
+private val WidgetLilacSoft = Color(0xFF342B57)
+private val WidgetSky = Color(0xFF7CC9FF)
+private val WidgetSkySoft = Color(0xFF1E3850)
+private val WidgetRose = Color(0xFFF58CA8)
+private val WidgetRoseSoft = Color(0xFF432231)
 
 object WidgetKeys {
     val TaskId = ActionParameters.Key<String>("nimue_task_id")
@@ -139,18 +148,30 @@ private fun WidgetChip(
     foreground: Color = WidgetText,
     action: Action? = null,
     small: Boolean = false,
+    prominent: Boolean = false,
 ) {
     var chipModifier = modifier
         .background(ColorProvider(background))
-        .cornerRadius(9.dp)
-        .padding(horizontal = 8.dp, vertical = if (small) 4.dp else 7.dp)
+        .cornerRadius(if (small) 8.dp else 13.dp)
+        .padding(
+            horizontal = if (small) 8.dp else 10.dp,
+            vertical = when {
+                small -> 4.dp
+                prominent -> 11.dp
+                else -> 8.dp
+            },
+        )
     if (action != null) chipModifier = chipModifier.clickable(action)
     Text(
         text = text,
         style = TextStyle(
             color = ColorProvider(foreground),
-            fontSize = if (small) 10.sp else 12.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = when {
+                small -> 10.sp
+                prominent -> 15.sp
+                else -> 12.sp
+            },
+            fontWeight = if (prominent) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center,
         ),
         modifier = chipModifier,
@@ -158,22 +179,29 @@ private fun WidgetChip(
 }
 
 @Composable
-private fun WidgetHeader(title: String, context: Context, right: @Composable () -> Unit) {
-    Row(
-        modifier = GlanceModifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun WidgetTitle(
+    title: String,
+    color: Color,
+    subtitle: String? = null,
+    action: Action? = null,
+) {
+    var modifier: GlanceModifier = GlanceModifier
+    if (action != null) modifier = modifier.clickable(action)
+    Column(modifier) {
         Text(
             text = title,
             style = TextStyle(
-                color = ColorProvider(WidgetAccent),
+                color = ColorProvider(color),
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = 16.sp,
             ),
-            modifier = GlanceModifier.clickable(openAction(context)),
         )
-        Spacer(GlanceModifier.defaultWeight())
-        right()
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 10.sp),
+            )
+        }
     }
 }
 
@@ -181,40 +209,91 @@ private fun WidgetHeader(title: String, context: Context, right: @Composable () 
 private fun TaskRow(
     context: Context,
     task: TaskEntity,
-    showSubtitle: Boolean = false,
+    showMeta: Boolean = true,
 ) {
+    Column(
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .background(ColorProvider(WidgetPanel))
+            .cornerRadius(14.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .clickable(openAction(context, "nimue://task/${task.id}")),
+            ) {
+                Text(
+                    text = task.title,
+                    style = TextStyle(color = ColorProvider(WidgetText), fontSize = 13.sp),
+                )
+                if (showMeta) {
+                    val meta = formatTaskMeta(task.dueAt ?: task.scheduledStart)
+                    if (meta != null) {
+                        Text(
+                            text = meta,
+                            style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 10.sp),
+                        )
+                    }
+                }
+            }
+            Spacer(GlanceModifier.width(6.dp))
+            WidgetChip(
+                text = "Done",
+                small = true,
+                background = WidgetMintSoft,
+                foreground = WidgetMint,
+                action = actionRunCallback<CompleteTaskAction>(
+                    actionParametersOf(WidgetKeys.TaskId to task.id),
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EventRow(context: Context, event: EventEntity) {
     Row(
-        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 1.dp),
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .background(ColorProvider(WidgetPanel))
+            .cornerRadius(14.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .clickable(openAction(context, "nimue://calendar")),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "○",
-            style = TextStyle(color = ColorProvider(WidgetTaskColor), fontSize = 16.sp),
-            modifier = GlanceModifier
-                .padding(horizontal = 6.dp, vertical = 4.dp)
-                .clickable(
-                    actionRunCallback<CompleteTaskAction>(
-                        actionParametersOf(WidgetKeys.TaskId to task.id),
-                    ),
-                ),
-        )
         Column(
             modifier = GlanceModifier
-                .defaultWeight()
-                .clickable(openAction(context, "nimue://task/${task.id}")),
+                .background(ColorProvider(WidgetSkySoft))
+                .cornerRadius(9.dp)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
         ) {
             Text(
-                text = task.title,
+                text = formatEventTime(event.startsAt) ?: "--:--",
+                style = TextStyle(
+                    color = ColorProvider(WidgetSky),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            )
+        }
+        Spacer(GlanceModifier.width(8.dp))
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(
+                text = event.title,
                 style = TextStyle(color = ColorProvider(WidgetText), fontSize = 13.sp),
             )
-            if (showSubtitle) {
-                val meta = formatTaskMeta(task.dueAt ?: task.scheduledStart)
-                if (meta != null) {
-                    Text(
-                        text = meta,
-                        style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 10.sp),
-                    )
-                }
+            if (!event.location.isNullOrBlank()) {
+                Text(
+                    text = event.location,
+                    style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 10.sp),
+                )
             }
         }
     }
@@ -237,44 +316,73 @@ private fun HighlightedTasksContent(context: Context, tasks: List<TaskEntity>) {
         modifier = GlanceModifier
             .fillMaxSize()
             .background(ColorProvider(WidgetBg))
-            .padding(12.dp),
+            .padding(14.dp),
     ) {
-        WidgetHeader("Nimue", context) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WidgetChip(
-                    text = "Sync",
-                    small = true,
-                    background = WidgetPanel,
-                    foreground = WidgetMuted,
-                    action = actionRunCallback<RefreshWidgetsAction>(),
-                )
-                Spacer(GlanceModifier.width(4.dp))
-                WidgetChip(
-                    text = "Talk",
-                    small = true,
-                    background = WidgetAccentSoft,
-                    foreground = WidgetText,
-                    action = openAction(context, "nimue://voice"),
-                )
-                Spacer(GlanceModifier.width(4.dp))
-                WidgetChip(
-                    text = "Review",
-                    small = true,
-                    background = WidgetPanel,
-                    foreground = WidgetText,
-                    action = openAction(context, "nimue://review"),
-                )
-            }
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WidgetTitle(
+                title = "Tasks",
+                color = WidgetMint,
+                subtitle = if (tasks.isEmpty()) null else "${tasks.size} open",
+                action = openAction(context),
+            )
+            Spacer(GlanceModifier.defaultWeight())
+            WidgetChip(
+                text = "Sync",
+                small = true,
+                background = WidgetPanel,
+                foreground = WidgetMuted,
+                action = actionRunCallback<RefreshWidgetsAction>(),
+            )
         }
-        Spacer(GlanceModifier.height(6.dp))
+        Spacer(GlanceModifier.height(8.dp))
+
         if (tasks.isEmpty()) {
             Text(
-                text = "No open tasks. Tap Talk to add one, or Review for a quick check-in.",
+                text = "Nothing on your list yet. Add a task or ask Nimue to capture one for you.",
                 style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 13.sp),
             )
+            Spacer(GlanceModifier.height(10.dp))
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                WidgetChip(
+                    text = "Add task",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetMint,
+                    foreground = WidgetInk,
+                    action = openAction(context, "nimue://capture"),
+                )
+                Spacer(GlanceModifier.width(6.dp))
+                WidgetChip(
+                    text = "Talk",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetPeriwinkle,
+                    foreground = WidgetInk,
+                    action = openAction(context, "nimue://voice"),
+                )
+            }
         } else {
             for (task in tasks.take(5)) {
                 TaskRow(context = context, task = task)
+            }
+            Spacer(GlanceModifier.height(8.dp))
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                WidgetChip(
+                    text = "Talk to Nimue",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetPeriwinkle,
+                    foreground = WidgetInk,
+                    action = openAction(context, "nimue://voice"),
+                )
+                Spacer(GlanceModifier.width(6.dp))
+                WidgetChip(
+                    text = "Review",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetPeachSoft,
+                    foreground = WidgetPeach,
+                    action = openAction(context, "nimue://review"),
+                )
             }
         }
     }
@@ -294,55 +402,63 @@ private fun AssistantWidgetContent(context: Context) {
         modifier = GlanceModifier
             .fillMaxSize()
             .background(ColorProvider(WidgetBg))
-            .padding(12.dp),
+            .padding(14.dp),
     ) {
-        WidgetHeader("Nimue", context) {
-            Text(
-                text = "Tap to talk",
-                style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 10.sp),
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WidgetTitle(
+                title = "Nimue",
+                color = WidgetPeriwinkle,
+                subtitle = "How can I help?",
+                action = openAction(context),
+            )
+            Spacer(GlanceModifier.defaultWeight())
+            WidgetChip(
+                text = "Sync",
+                small = true,
+                background = WidgetPanel,
+                foreground = WidgetMuted,
+                action = actionRunCallback<RefreshWidgetsAction>(),
             )
         }
+        Spacer(GlanceModifier.height(10.dp))
+
+        WidgetChip(
+            text = "Talk to Nimue",
+            modifier = GlanceModifier.fillMaxWidth(),
+            background = WidgetPeriwinkle,
+            foreground = WidgetInk,
+            prominent = true,
+            action = openAction(context, "nimue://voice"),
+        )
         Spacer(GlanceModifier.height(8.dp))
         Row(modifier = GlanceModifier.fillMaxWidth()) {
             WidgetChip(
-                text = "Talk",
+                text = "Review",
                 modifier = GlanceModifier.defaultWeight(),
-                background = WidgetAccent,
-                foreground = Color(0xFF0D0F1C),
-                action = openAction(context, "nimue://voice"),
+                background = WidgetPeachSoft,
+                foreground = WidgetPeach,
+                action = openAction(context, "nimue://review"),
             )
             Spacer(GlanceModifier.width(6.dp))
             WidgetChip(
-                text = "Review",
-                modifier = GlanceModifier.defaultWeight(),
-                background = WidgetAccentSoft,
-                foreground = WidgetText,
-                action = openAction(context, "nimue://review"),
-            )
-        }
-        Spacer(GlanceModifier.height(6.dp))
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
-            WidgetChip(
                 text = "Ask",
                 modifier = GlanceModifier.defaultWeight(),
-                background = WidgetPanel,
-                foreground = WidgetText,
+                background = WidgetLilacSoft,
+                foreground = WidgetLilac,
                 action = openAction(context, "nimue://assistant"),
             )
             Spacer(GlanceModifier.width(6.dp))
             WidgetChip(
                 text = "Add",
                 modifier = GlanceModifier.defaultWeight(),
-                background = WidgetPanel,
-                foreground = WidgetText,
+                background = WidgetMintSoft,
+                foreground = WidgetMint,
                 action = openAction(context, "nimue://capture"),
             )
         }
-        Spacer(GlanceModifier.height(6.dp))
-        Text(
-            text = "Talk starts a hands-free voice chat. Review is a brief spoken check-in.",
-            style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 10.sp),
-        )
     }
 }
 
@@ -372,94 +488,98 @@ private fun TodayWidgetContent(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(ColorProvider(WidgetBg))
-            .padding(12.dp),
+            .padding(14.dp),
     ) {
-        WidgetHeader("Today", context) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WidgetChip(
-                    text = "Talk",
-                    small = true,
-                    background = WidgetAccentSoft,
-                    foreground = WidgetText,
-                    action = openAction(context, "nimue://voice"),
-                )
-                Spacer(GlanceModifier.width(4.dp))
-                WidgetChip(
-                    text = "Review",
-                    small = true,
-                    background = WidgetPanel,
-                    foreground = WidgetText,
-                    action = openAction(context, "nimue://review"),
-                )
-            }
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WidgetTitle(
+                title = "Today",
+                color = WidgetSky,
+                subtitle = dateLabel,
+                action = openAction(context, "nimue://calendar"),
+            )
+            Spacer(GlanceModifier.defaultWeight())
+            WidgetChip(
+                text = "Sync",
+                small = true,
+                background = WidgetPanel,
+                foreground = WidgetMuted,
+                action = actionRunCallback<RefreshWidgetsAction>(),
+            )
         }
-        Spacer(GlanceModifier.height(2.dp))
-        Text(
-            text = dateLabel,
-            style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 11.sp),
-        )
-        Spacer(GlanceModifier.height(6.dp))
+        Spacer(GlanceModifier.height(8.dp))
 
         if (tasks.isEmpty() && events.isEmpty()) {
             Text(
-                text = "Nothing due today. A clear day — hope you enjoy it.",
+                text = "No tasks or events are due today. Your schedule is clear.",
                 style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 13.sp),
             )
-        }
-
-        for (task in tasks.take(4)) {
-            TaskRow(context = context, task = task, showSubtitle = true)
-        }
-
-        for (event in events.take(3)) {
-            Row(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .padding(vertical = 1.dp)
-                    .clickable(openAction(context, "nimue://calendar")),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "•",
-                    style = TextStyle(color = ColorProvider(WidgetEventColor), fontSize = 16.sp),
-                    modifier = GlanceModifier.padding(6.dp),
-                )
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
-                        text = event.title,
-                        style = TextStyle(color = ColorProvider(WidgetText), fontSize = 13.sp),
-                    )
-                    val details = buildList {
-                        formatEventTime(event.startsAt)?.let { add(it) }
-                        event.location?.let { add(it) }
-                    }.joinToString(" · ")
-                    if (details.isNotBlank()) {
-                        Text(
-                            text = details,
-                            style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 10.sp),
-                        )
-                    }
-                }
-            }
-        }
-
-        if (tasks.isNotEmpty() || events.isNotEmpty()) {
-            Spacer(GlanceModifier.height(6.dp))
+            Spacer(GlanceModifier.height(10.dp))
             Row(modifier = GlanceModifier.fillMaxWidth()) {
                 WidgetChip(
-                    text = "Open",
+                    text = "Review",
                     modifier = GlanceModifier.defaultWeight(),
-                    background = WidgetPanel,
-                    foreground = WidgetAccent,
-                    action = openAction(context, "nimue://assistant"),
+                    background = WidgetPeachSoft,
+                    foreground = WidgetPeach,
+                    action = openAction(context, "nimue://review"),
                 )
                 Spacer(GlanceModifier.width(6.dp))
                 WidgetChip(
-                    text = "Sync",
+                    text = "Talk",
                     modifier = GlanceModifier.defaultWeight(),
-                    background = WidgetPanel,
-                    foreground = WidgetMuted,
-                    action = actionRunCallback<RefreshWidgetsAction>(),
+                    background = WidgetPeriwinkle,
+                    foreground = WidgetInk,
+                    action = openAction(context, "nimue://voice"),
+                )
+            }
+        } else {
+            if (tasks.isNotEmpty()) {
+                Text(
+                    text = "TASKS",
+                    style = TextStyle(
+                        color = ColorProvider(WidgetMint),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 10.sp,
+                    ),
+                )
+                Spacer(GlanceModifier.height(2.dp))
+                for (task in tasks.take(4)) {
+                    TaskRow(context = context, task = task, showMeta = true)
+                }
+            }
+            if (events.isNotEmpty()) {
+                if (tasks.isNotEmpty()) Spacer(GlanceModifier.height(4.dp))
+                Text(
+                    text = "ON THE CALENDAR",
+                    style = TextStyle(
+                        color = ColorProvider(WidgetSky),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 10.sp,
+                    ),
+                )
+                Spacer(GlanceModifier.height(2.dp))
+                for (event in events.take(3)) {
+                    EventRow(context = context, event = event)
+                }
+            }
+            Spacer(GlanceModifier.height(8.dp))
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                WidgetChip(
+                    text = "Review",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetPeach,
+                    foreground = WidgetInk,
+                    action = openAction(context, "nimue://review"),
+                )
+                Spacer(GlanceModifier.width(6.dp))
+                WidgetChip(
+                    text = "Talk to Nimue",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetPeriwinkle,
+                    foreground = WidgetInk,
+                    action = openAction(context, "nimue://voice"),
                 )
             }
         }
@@ -483,84 +603,124 @@ private fun ClarifyWidgetContent(context: Context, items: List<ClarificationEnti
         modifier = GlanceModifier
             .fillMaxSize()
             .background(ColorProvider(WidgetBg))
-            .padding(12.dp),
+            .padding(14.dp),
     ) {
-        WidgetHeader("Clarify", context) {
-            Text(
-                text = if (items.isEmpty()) "all clear" else "${items.size} pending",
-                style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 10.sp),
-            )
-        }
-        Spacer(GlanceModifier.height(6.dp))
-        if (items.isEmpty()) {
-            Text(
-                text = "Nothing waiting to be clarified. Capture a vague thought and it will show up here.",
-                style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 13.sp),
-            )
-        } else {
-            for (item in items.take(4)) {
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = GlanceModifier
-                            .defaultWeight()
-                            .clickable(openAction(context, "nimue://clarify")),
-                    ) {
-                        Text(
-                            text = item.rawText.take(110),
-                            style = TextStyle(color = ColorProvider(WidgetText), fontSize = 12.sp),
-                        )
-                        if (!item.aiNotes.isNullOrBlank()) {
-                            Text(
-                                text = item.aiNotes.take(90),
-                                style = TextStyle(
-                                    color = ColorProvider(WidgetMuted),
-                                    fontSize = 10.sp,
-                                ),
-                            )
-                        }
-                    }
-                    Text(
-                        text = "✕",
-                        style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 13.sp),
-                        modifier = GlanceModifier
-                            .padding(6.dp)
-                            .clickable(
-                                actionRunCallback<DismissClarificationAction>(
-                                    actionParametersOf(WidgetKeys.ClarificationId to item.id),
-                                ),
-                            ),
-                    )
-                }
-            }
-        }
-        Spacer(GlanceModifier.height(6.dp))
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
-            WidgetChip(
-                text = "Discuss",
-                modifier = GlanceModifier.defaultWeight(),
-                background = WidgetAccentSoft,
-                foreground = WidgetText,
-                action = openAction(context, "nimue://review"),
-            )
-            Spacer(GlanceModifier.width(6.dp))
-            WidgetChip(
-                text = "Talk",
-                modifier = GlanceModifier.defaultWeight(),
-                background = WidgetPanel,
-                foreground = WidgetText,
-                action = openAction(context, "nimue://voice"),
-            )
-            Spacer(GlanceModifier.width(6.dp))
-            WidgetChip(
-                text = "Open",
-                modifier = GlanceModifier.defaultWeight(),
-                background = WidgetPanel,
-                foreground = WidgetAccent,
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WidgetTitle(
+                title = "Clarify",
+                color = WidgetLilac,
+                subtitle = "Loose ends to talk through",
                 action = openAction(context, "nimue://clarify"),
             )
+            Spacer(GlanceModifier.defaultWeight())
+            WidgetChip(
+                text = if (items.isEmpty()) "All clear" else "${items.size} pending",
+                small = true,
+                background = WidgetLilacSoft,
+                foreground = WidgetLilac,
+                action = openAction(context, "nimue://clarify"),
+            )
+        }
+        Spacer(GlanceModifier.height(8.dp))
+
+        if (items.isEmpty()) {
+            Text(
+                text = "Nothing waiting to be clarified. Quick thoughts can be saved here until you have time to sort them out.",
+                style = TextStyle(color = ColorProvider(WidgetMuted), fontSize = 13.sp),
+            )
+            Spacer(GlanceModifier.height(10.dp))
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                WidgetChip(
+                    text = "Add a note",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetLilacSoft,
+                    foreground = WidgetLilac,
+                    action = openAction(context, "nimue://capture"),
+                )
+                Spacer(GlanceModifier.width(6.dp))
+                WidgetChip(
+                    text = "Talk",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetPeriwinkle,
+                    foreground = WidgetInk,
+                    action = openAction(context, "nimue://voice"),
+                )
+            }
+        } else {
+            for (item in items.take(4)) {
+                Column(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp)
+                        .background(ColorProvider(WidgetPanel))
+                        .cornerRadius(14.dp)
+                        .padding(8.dp),
+                ) {
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = GlanceModifier
+                                .defaultWeight()
+                                .clickable(openAction(context, "nimue://clarify")),
+                        ) {
+                            Text(
+                                text = item.rawText.take(110),
+                                style = TextStyle(color = ColorProvider(WidgetText), fontSize = 12.sp),
+                            )
+                            if (!item.aiNotes.isNullOrBlank()) {
+                                Text(
+                                    text = item.aiNotes.take(100),
+                                    style = TextStyle(
+                                        color = ColorProvider(WidgetMuted),
+                                        fontSize = 10.sp,
+                                    ),
+                                )
+                            }
+                        }
+                        Spacer(GlanceModifier.width(6.dp))
+                        WidgetChip(
+                            text = "Dismiss",
+                            small = true,
+                            background = WidgetRoseSoft,
+                            foreground = WidgetRose,
+                            action = actionRunCallback<DismissClarificationAction>(
+                                actionParametersOf(WidgetKeys.ClarificationId to item.id),
+                            ),
+                        )
+                    }
+                }
+            }
+            Spacer(GlanceModifier.height(8.dp))
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                WidgetChip(
+                    text = "Discuss",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetPeach,
+                    foreground = WidgetInk,
+                    action = openAction(context, "nimue://review"),
+                )
+                Spacer(GlanceModifier.width(6.dp))
+                WidgetChip(
+                    text = "Talk",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetPeriwinkle,
+                    foreground = WidgetInk,
+                    action = openAction(context, "nimue://voice"),
+                )
+                Spacer(GlanceModifier.width(6.dp))
+                WidgetChip(
+                    text = "Open",
+                    modifier = GlanceModifier.defaultWeight(),
+                    background = WidgetLilacSoft,
+                    foreground = WidgetLilac,
+                    action = openAction(context, "nimue://clarify"),
+                )
+            }
         }
     }
 }
