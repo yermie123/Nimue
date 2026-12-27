@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FALLBACK_DEFAULTS } from './models.js';
 
 export const taskStatusSchema = z.enum(['todo', 'done', 'cancelled']);
 export const prioritySchema = z.enum(['low', 'medium', 'high']);
@@ -59,6 +60,7 @@ export const conversationStyleSchema = z.enum(['ultra_concise', 'concise', 'bala
 
 export const userSettingsSchema = z.object({
   chatModel: z.string().min(1),
+  voiceModel: z.string().min(1).default(FALLBACK_DEFAULTS.voiceModel),
   ttsModel: z.string().min(1),
   ttsVoice: z.string().min(1),
   ttsInstructions: z.string().max(500).default('Speak with a natural British accent.'),

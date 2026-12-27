@@ -1,5 +1,6 @@
 export const FALLBACK_DEFAULTS = {
   chatModel: 'deepseek/deepseek-v4.1-flash-1214',
+  voiceModel: 'google/gemini-3.5-flash-lite',
   ttsModel: 'google/gemini-3.8-flash-lite-tts',
   ttsVoice: 'Leda',
   ttsInstructions: 'Speak with a natural British accent.',

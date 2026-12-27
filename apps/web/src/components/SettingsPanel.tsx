@@ -11,6 +11,7 @@ interface Props {
 
 interface SettingsDto {
   chatModel: string;
+  voiceModel: string;
   ttsModel: string;
   ttsVoice: string;
   ttsInstructions: string;
@@ -302,6 +303,7 @@ export default function SettingsPanel(props: Props) {
         method: 'PATCH',
         body: {
           chatModel: s.chatModel,
+          voiceModel: s.voiceModel,
           ttsModel: s.ttsModel,
           ttsVoice: s.ttsVoice,
           ttsInstructions: s.ttsInstructions,
@@ -495,6 +497,32 @@ export default function SettingsPanel(props: Props) {
                     <For
                       each={SUGGESTED_CHAT_MODELS.filter(
                         (id) => chatModels().some((m) => m.id === id) || id === s().chatModel,
+                      )}
+                    >
+                      {(id) => <option value={id}>{id} (suggested)</option>}
+                    </For>
+                    <For each={chatModels()}>
+                      {(m) => (
+                        <option value={m.id}>
+                          {m.name} — {m.id}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Voice conversation model (fast model recommended)</span>
+                  <select
+                    class="select"
+                    value={s().voiceModel}
+                    onChange={(e) => update({ voiceModel: e.currentTarget.value })}
+                  >
+                    <Show when={!chatModels().some((m) => m.id === s().voiceModel)}>
+                      <option value={s().voiceModel}>{s().voiceModel}</option>
+                    </Show>
+                    <For
+                      each={SUGGESTED_CHAT_MODELS.filter(
+                        (id) => chatModels().some((m) => m.id === id) || id === s().voiceModel,
                       )}
                     >
                       {(id) => <option value={id}>{id} (suggested)</option>}

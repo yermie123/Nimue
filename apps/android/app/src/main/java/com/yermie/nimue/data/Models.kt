@@ -42,6 +42,7 @@ data class PeriodicNotificationsDto(
 @Serializable
 data class UserSettingsDto(
     val chatModel: String = "deepseek/deepseek-v4.1-flash-1214",
+    val voiceModel: String = "google/gemini-3.5-flash-lite",
     val ttsModel: String = "google/gemini-3.8-flash-lite-tts",
     val ttsVoice: String = "Leda",
     val ttsInstructions: String = "Speak with a natural British accent.",
@@ -103,6 +104,7 @@ data class SettingsResponse(
 @Serializable
 data class SettingsPatchBody(
     val chatModel: String? = null,
+    val voiceModel: String? = null,
     val ttsModel: String? = null,
     val ttsVoice: String? = null,
     val ttsInstructions: String? = null,

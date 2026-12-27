@@ -147,6 +147,7 @@ describe.skipIf(!testUrl)('Streaming and memory e2e (mock OpenRouter)', () => {
     process.env.APP_SECRET = 'test-secret-that-is-long-enough-1234567890';
     process.env.DATABASE_URL = testUrl!;
     process.env.SIGNUP_ALLOWLIST = '';
+    process.env.DEFAULT_VOICE_MODEL = 'mock/voice-model';
     process.env.OPENROUTER_BASE_URL = `http://127.0.0.1:${port}/api/v1`;
     const { resetEnvCacheForTests } = await import('../src/env.js');
     resetEnvCacheForTests();
@@ -199,7 +200,8 @@ describe.skipIf(!testUrl)('Streaming and memory e2e (mock OpenRouter)', () => {
     expect(conversationId).toBeTruthy();
     expect(donePayload.message.content).toBe('Hello there.');
     expect(calls.at(-1)?.body).toContain('"stream":true');
-    // Voice mode keeps a generous completion budget so tool-call JSON is not truncated.
+    // Voice mode uses the dedicated fast voice model and generous tool-call budget.
+    expect(calls.at(-1)?.body).toContain('"model":"mock/voice-model"');
     expect(calls.at(-1)?.body).toContain('"max_tokens":900');
 
     const view = await app.inject({
@@ -309,6 +311,7 @@ describe.skipIf(!testUrl)('Streaming and memory e2e (mock OpenRouter)', () => {
     expect(donePayload.conversationId).toBe(conversationId);
     const lastCall = calls.at(-1);
     expect(lastCall?.body).toContain('"max_tokens":180');
+    expect(lastCall?.body).toContain('"model":"mock/voice-model"');
   });
 
   it('condenses a conversation into visible memories via the mock model', async () => {

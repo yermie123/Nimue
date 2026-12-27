@@ -51,7 +51,7 @@ export function conversationStyleInstructions(
   const lines = [STYLE_BASE[settings.conversationStyle] ?? STYLE_BASE.concise];
   if (opts.voice) {
     lines.push(
-      'You are speaking aloud in a live voice conversation: reply in 1-2 short spoken sentences (aim for under 30 words) unless the user explicitly asks for more. No lists, markdown, links, or IDs; use natural spoken wording.',
+      'You are speaking aloud in a live voice conversation: reply in 1-2 short spoken sentences (aim for under 30 words) unless the user explicitly asks for more. No lists, markdown, links, or IDs; use natural spoken wording. Begin with the substance immediately — no preamble like "Sure" or "Of course".',
     );
   }
   if (settings.customInstructions.trim()) {
@@ -110,7 +110,7 @@ export async function loadContextData(
           ),
         )
         .orderBy(asc(tasks.dueAt), desc(tasks.highlighted))
-        .limit(compact ? 60 : 120),
+        .limit(compact ? 35 : 120),
       db
         .select()
         .from(events)
@@ -122,19 +122,19 @@ export async function loadContextData(
           ),
         )
         .orderBy(asc(events.startsAt))
-        .limit(compact ? 25 : 60),
+        .limit(compact ? 12 : 60),
       db
         .select()
         .from(clarifications)
         .where(and(eq(clarifications.userId, user.id), eq(clarifications.status, 'pending')))
         .orderBy(desc(clarifications.createdAt))
-        .limit(compact ? 30 : 60),
+        .limit(compact ? 15 : 60),
       db
         .select()
         .from(memories)
         .where(eq(memories.userId, user.id))
         .orderBy(desc(memories.createdAt))
-        .limit(compact ? 20 : 40),
+        .limit(compact ? 12 : 40),
       db
         .select({ createdAt: messages.createdAt })
         .from(messages)
@@ -156,7 +156,7 @@ export async function loadContextData(
     .from(taskEvents)
     .where(and(eq(taskEvents.userId, user.id), gte(taskEvents.createdAt, recentEditsSince)))
     .orderBy(desc(taskEvents.createdAt))
-    .limit(compact ? 15 : 40);
+    .limit(compact ? 8 : 40);
 
   let recentMessages: Array<InferSelectModel<typeof messages>> = [];
   if (conversationId) {
@@ -180,7 +180,7 @@ export async function loadContextData(
         ),
       )
       .orderBy(desc(messages.createdAt))
-      .limit(compact ? Math.min(12, env.CONTEXT_RECENT_MESSAGES) : env.CONTEXT_RECENT_MESSAGES);
+      .limit(compact ? Math.min(8, env.CONTEXT_RECENT_MESSAGES) : env.CONTEXT_RECENT_MESSAGES);
     recentMessages = rows.reverse();
   }
 
@@ -237,7 +237,7 @@ export function renderContextBlocks(
       lines.push(`- [${t.id}] "${t.title}" (${meta.join('; ')})`);
       if (t.description.trim()) {
         lines.push(
-          `  description: ${truncate(t.description.trim().replace(/\s+/g, ' '), compact ? 280 : 600)}`,
+          `  description: ${truncate(t.description.trim().replace(/\s+/g, ' '), compact ? 200 : 600)}`,
         );
       }
     }
@@ -285,7 +285,7 @@ export function renderContextBlocks(
   if (data.memoryRows.length > 0) {
     lines.push('\n## Condensed memory of earlier conversations');
     for (const m of data.memoryRows) {
-      lines.push(`- (${m.kind}) ${truncate(m.content, compact ? 500 : 900)}`);
+      lines.push(`- (${m.kind}) ${truncate(m.content, compact ? 400 : 900)}`);
     }
   }
   if (data.latestVibe) {

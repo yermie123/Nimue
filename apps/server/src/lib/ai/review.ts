@@ -175,7 +175,7 @@ export async function* streamReview(
 ): AsyncGenerator<ReviewStreamEvent, void, unknown> {
   if (!input.conversationId) await closePreviousConversation(user);
   const built = await buildReviewPrompt(user, input);
-  const model = built.ai.settings.chatModel;
+  const model = built.quick ? built.ai.settings.voiceModel : built.ai.settings.chatModel;
   let result = null;
   let script = '';
   for await (const event of callChatStream({

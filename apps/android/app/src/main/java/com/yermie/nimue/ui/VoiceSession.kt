@@ -62,22 +62,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.Locale
 import java.util.UUID
 
 class SentenceChunker {
     private val buffer = StringBuilder()
+    private var emitted = 0
 
     fun append(text: String): List<String> {
         buffer.append(text)
         val out = mutableListOf<String>()
         while (true) {
-            val idx = findBoundary(buffer)
+            val idx = findBoundary(buffer, first = emitted == 0)
             if (idx < 0) break
             val chunk = buffer.substring(0, idx + 1).trim()
             buffer.delete(0, idx + 1)
-            if (chunk.isNotEmpty()) out.add(chunk)
+            if (chunk.isNotEmpty()) {
+                out.add(chunk)
+                emitted += 1
+            }
         }
         return out
     }
@@ -88,7 +94,8 @@ class SentenceChunker {
         return rest.ifEmpty { null }
     }
 
-    private fun findBoundary(s: CharSequence): Int {
+    private fun findBoundary(s: CharSequence, first: Boolean): Int {
+        // Always end of a sentence is a boundary.
         for (i in s.indices) {
             val c = s[i]
             if (c == '.' || c == '!' || c == '?' || c == '…') {
@@ -96,11 +103,22 @@ class SentenceChunker {
                 if (next == null || next.isWhitespace()) return i
             }
         }
-        if (s.length > 140) {
-            for (i in 140 downTo 61) {
-                val c = s[i]
-                if (c == ',' || c == ';' || c == ':' || c == ' ') return i
+        // First chunk: start speaking after the first short clause. Later chunks:
+        // prefer punctuation and allow slightly longer runs to reduce TTS overhead.
+        val minSoft = if (first) 18 else 40
+        val minSpace = if (first) 28 else 70
+        val limit = minOf(s.length - 1, if (first) 64 else 140)
+        if (limit < minSoft) return -1
+        for (i in minSoft..limit) {
+            val c = s[i]
+            if ((c == ',' || c == ';' || c == ':' || c == '—' || c == '–') &&
+                (i + 1 >= s.length || s[i + 1].isWhitespace())
+            ) {
+                return i
             }
+        }
+        for (i in minSpace..limit) {
+            if (s[i].isWhitespace()) return i
         }
         return -1
     }
@@ -112,6 +130,7 @@ class VoiceTtsPlayer(
     private val scope: CoroutineScope,
 ) {
     private val queue = ArrayDeque<kotlinx.coroutines.Deferred<File>>()
+    private val ttsSlots = Semaphore(2)
     private var playing = false
     private var stopped = false
     private var current: MediaPlayer? = null
@@ -122,7 +141,7 @@ class VoiceTtsPlayer(
     fun enqueue(text: String) {
         if (stopped) return
         val deferred = scope.async(Dispatchers.IO) {
-            val bytes = repo.tts(text)
+            val bytes = ttsSlots.withPermit { repo.tts(text) }
             val file = File(context.cacheDir, "tts_${UUID.randomUUID()}.wav")
             file.writeBytes(bytes)
             file
@@ -361,8 +380,9 @@ class VoiceSessionController(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 400L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 450L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 250L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 250L)
         }
         try {
             rec.startListening(intent)

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -28,6 +29,9 @@ import {
   toPendingActionDto,
   toTaskDto,
 } from '../lib/serialize.js';
+
+const ttsCache = new Map<string, { audio: Buffer; mimeType: string }>();
+const TTS_CACHE_MAX_ENTRIES = 64;
 
 function openSse(reply: FastifyReply): (event: string, data: unknown) => void {
   reply.hijack();
@@ -172,6 +176,17 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
     const user = await requireUser(request);
     const body = ttsRequestSchema.parse(request.body);
     const ai = resolveAiConfig(user);
+    const cacheKey = createHash('sha256')
+      .update(
+        `${ai.settings.ttsModel}\u0000${ai.settings.ttsVoice}\u0000${ai.settings.ttsInstructions}\u0000${body.text}`,
+      )
+      .digest('hex');
+    const cached = ttsCache.get(cacheKey);
+    if (cached) {
+      ttsCache.delete(cacheKey);
+      ttsCache.set(cacheKey, cached);
+      return reply.header('Content-Type', cached.mimeType).send(cached.audio);
+    }
     const result = await synthesizeSpeech({
       apiKey: ai.apiKey,
       model: ai.settings.ttsModel,
@@ -180,6 +195,11 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
       instructions: ai.settings.ttsInstructions,
       format: 'wav',
     });
+    if (ttsCache.size >= TTS_CACHE_MAX_ENTRIES) {
+      const oldest = ttsCache.keys().next().value;
+      if (oldest) ttsCache.delete(oldest);
+    }
+    ttsCache.set(cacheKey, { audio: result.audio, mimeType: result.mimeType });
     await recordUsage({
       userId: user.id,
       kind: 'tts',

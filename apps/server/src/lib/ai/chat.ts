@@ -171,20 +171,21 @@ export async function sendChatMessage(user: User, input: ChatInput): Promise<Cha
   }
 
   const voiceMode = Boolean(input.voiceMode);
+  const chatModel = voiceMode ? ai.settings.voiceModel : ai.settings.chatModel;
   const aiMessages: OpenRouterMessage[] = await buildConversationMessages(user, conv.id, {
     compact: voiceMode,
     voiceMode,
   });
   const actionIds: string[] = [];
   let finalContent = '';
-  let finalModel = ai.settings.chatModel;
+  let finalModel = chatModel;
   let totalPrompt = 0;
   let totalCompletion = 0;
 
   for (let round = 0; round < 4; round += 1) {
     const result = await callChat({
       apiKey: ai.apiKey,
-      model: ai.settings.chatModel,
+      model: chatModel,
       messages: aiMessages,
       tools: AI_TOOLS,
       toolChoice: 'auto',
@@ -299,13 +300,14 @@ export async function* streamChatMessage(
   }
 
   const voiceMode = Boolean(input.voiceMode);
+  const chatModel = voiceMode ? ai.settings.voiceModel : ai.settings.chatModel;
   const aiMessages: OpenRouterMessage[] = await buildConversationMessages(user, conv.id, {
     compact: voiceMode,
     voiceMode,
   });
   const actionIds: string[] = [];
   let finalContent = '';
-  let finalModel = ai.settings.chatModel;
+  let finalModel = chatModel;
   let totalPrompt = 0;
   let totalCompletion = 0;
 
@@ -314,7 +316,7 @@ export async function* streamChatMessage(
     let result: ChatResult | null = null;
     for await (const event of callChatStream({
       apiKey: ai.apiKey,
-      model: ai.settings.chatModel,
+      model: chatModel,
       messages: aiMessages,
       tools: AI_TOOLS,
       toolChoice: 'auto',

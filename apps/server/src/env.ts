@@ -30,6 +30,7 @@ const envSchema = z.object({
   OPENROUTER_APP_TITLE: z.string().default('Nimue'),
   OPENROUTER_HTTP_REFERER: z.string().default('http://localhost:4321'),
   DEFAULT_CHAT_MODEL: z.string().default(FALLBACK_DEFAULTS.chatModel),
+  DEFAULT_VOICE_MODEL: z.string().default(FALLBACK_DEFAULTS.voiceModel),
   DEFAULT_TTS_MODEL: z.string().default(FALLBACK_DEFAULTS.ttsModel),
   DEFAULT_TTS_VOICE: z.string().default(FALLBACK_DEFAULTS.ttsVoice),
   DEFAULT_TTS_INSTRUCTIONS: z.string().default(FALLBACK_DEFAULTS.ttsInstructions),

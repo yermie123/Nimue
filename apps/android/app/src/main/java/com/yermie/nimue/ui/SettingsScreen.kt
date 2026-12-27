@@ -323,6 +323,13 @@ fun SettingsScreen(
                 singleLine = true,
             )
             OutlinedTextField(
+                value = settings.voiceModel,
+                onValueChange = { settings = settings.copy(voiceModel = it) },
+                label = { Text("Voice conversation model (fast model recommended)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
                 value = settings.ttsModel,
                 onValueChange = { settings = settings.copy(ttsModel = it) },
                 label = { Text("TTS model") },
@@ -375,6 +382,7 @@ fun SettingsScreen(
                             val res = repo.patchSettings(
                                 SettingsPatchBody(
                                     chatModel = settings.chatModel,
+                                    voiceModel = settings.voiceModel,
                                     ttsModel = settings.ttsModel,
                                     ttsVoice = settings.ttsVoice,
                                     ttsInstructions = settings.ttsInstructions,
@@ -438,6 +446,7 @@ fun SettingsScreen(
                             val res = repo.patchSettings(
                                 SettingsPatchBody(
                                     chatModel = settings.chatModel,
+                                    voiceModel = settings.voiceModel,
                                     ttsModel = settings.ttsModel,
                                     ttsVoice = settings.ttsVoice,
                                     ttsInstructions = settings.ttsInstructions,
@@ -527,6 +536,7 @@ fun SettingsScreen(
                             val res = repo.patchSettings(
                                 SettingsPatchBody(
                                     chatModel = settings.chatModel,
+                                    voiceModel = settings.voiceModel,
                                     ttsModel = settings.ttsModel,
                                     ttsVoice = settings.ttsVoice,
                                     ttsInstructions = settings.ttsInstructions,

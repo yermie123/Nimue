@@ -67,6 +67,7 @@ current directory or repo root; Docker Compose reads it via `env_file`.
 | `OPENROUTER_BASE_URL`                             | no          | Default `https://openrouter.ai/api/v1`                                                                                                   |
 | `OPENROUTER_APP_TITLE`, `OPENROUTER_HTTP_REFERER` | no          | Sent as `X-Title` / `HTTP-Referer` to OpenRouter                                                                                         |
 | `DEFAULT_CHAT_MODEL`                              | no          | Default chat/capture/review model                                                                                                        |
+| `DEFAULT_VOICE_MODEL`                             | no          | Default fast model for spoken/voice turns and quick reviews (default `google/gemini-3.5-flash-lite`)                                     |
 | `DEFAULT_TTS_MODEL`                               | no          | Default TTS model                                                                                                                        |
 | `DEFAULT_TTS_VOICE`                               | no          | Default voice (`Leda`)                                                                                                                   |
 | `DEFAULT_TTS_INSTRUCTIONS`                        | no          | Default delivery instructions (British accent)                                                                                           |
@@ -324,9 +325,12 @@ the VPS, and an HTTPS reverse proxy (Caddy/nginx). Docker is **not** used for Po
   Clarify notes, then keeps listening so the user can respond.
 - Voice turns are saved as normal messages in the same conversation shown on the Assistant page.
   The active conversation is shared between the Assistant page and the voice overlay.
-- Spoken replies are kept short; sentence chunks are synthesised and played while the model is
-  still generating. Simple tool actions (create task/event, add/promote Clarify) return a
-  deterministic confirmation without a second model round trip.
+- Spoken replies are kept short and use a dedicated fast `voiceModel` (default
+  `google/gemini-3.5-flash-lite`, configurable in Settings), a trimmed voice context, and
+  first-clause TTS chunking so audio starts as early as possible while the model keeps
+  generating. TTS chunks are prefetched (max 2 in flight) and repeated phrases are cached
+  server-side. Simple tool actions (create task/event, Clarify changes) return a deterministic
+  confirmation without a second model round trip.
 - Android uses in-app `SpeechRecognizer` (on-device when available) with a microphone permission
   request; web uses the browser Web Speech API (Chrome/Edge recommended).
 

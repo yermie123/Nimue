@@ -5,6 +5,7 @@ export function defaultSettings(): UserSettings {
   const env = getEnv();
   return userSettingsSchema.parse({
     chatModel: env.DEFAULT_CHAT_MODEL,
+    voiceModel: env.DEFAULT_VOICE_MODEL,
     ttsModel: env.DEFAULT_TTS_MODEL,
     ttsVoice: env.DEFAULT_TTS_VOICE,
     ttsInstructions: env.DEFAULT_TTS_INSTRUCTIONS,
