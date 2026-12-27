@@ -188,7 +188,7 @@ export async function sendChatMessage(user: User, input: ChatInput): Promise<Cha
       messages: aiMessages,
       tools: AI_TOOLS,
       toolChoice: 'auto',
-      maxTokens: voiceMode ? 240 : 1200,
+      maxTokens: voiceMode ? 900 : 1200,
     });
     totalPrompt += result.usage.promptTokens;
     totalCompletion += result.usage.completionTokens;
@@ -221,6 +221,7 @@ export async function sendChatMessage(user: User, input: ChatInput): Promise<Cha
           call.function.arguments,
         );
       } catch (err) {
+        console.warn(`[chat] tool ${call.function.name} failed`, err);
         toolResult = {
           status: 'error',
           message: err instanceof Error ? err.message : 'Tool execution failed',
@@ -317,7 +318,7 @@ export async function* streamChatMessage(
       messages: aiMessages,
       tools: AI_TOOLS,
       toolChoice: 'auto',
-      maxTokens: voiceMode ? 240 : 1200,
+      maxTokens: voiceMode ? 900 : 1200,
       temperature: voiceMode ? 0.4 : undefined,
       timeoutMs: 150_000,
     })) {
@@ -360,6 +361,7 @@ export async function* streamChatMessage(
           call.function.arguments,
         );
       } catch (err) {
+        console.warn(`[chat] tool ${call.function.name} failed`, err);
         toolResult = {
           status: 'error',
           message: err instanceof Error ? err.message : 'Tool execution failed',

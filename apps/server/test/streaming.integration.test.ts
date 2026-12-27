@@ -199,6 +199,8 @@ describe.skipIf(!testUrl)('Streaming and memory e2e (mock OpenRouter)', () => {
     expect(conversationId).toBeTruthy();
     expect(donePayload.message.content).toBe('Hello there.');
     expect(calls.at(-1)?.body).toContain('"stream":true');
+    // Voice mode keeps a generous completion budget so tool-call JSON is not truncated.
+    expect(calls.at(-1)?.body).toContain('"max_tokens":900');
 
     const view = await app.inject({
       method: 'GET',

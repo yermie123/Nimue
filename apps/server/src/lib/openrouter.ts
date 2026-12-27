@@ -36,6 +36,7 @@ export interface ChatResult {
   usage: ChatUsage;
   model: string;
   generationId: string | null;
+  finishReason: string | null;
 }
 
 export interface ChatOptions {
@@ -111,6 +112,7 @@ export async function callChat(opts: ChatOptions): Promise<ChatResult> {
       model?: string;
       id?: string;
       choices?: Array<{
+        finish_reason?: string | null;
         message?: {
           content?: string | null;
           tool_calls?: OpenRouterToolCall[];
@@ -122,7 +124,8 @@ export async function callChat(opts: ChatOptions): Promise<ChatResult> {
         cost?: number;
       };
     };
-    const message = json.choices?.[0]?.message;
+    const choice = json.choices?.[0];
+    const message = choice?.message;
     return {
       content: message?.content ?? '',
       toolCalls: message?.tool_calls ?? [],
@@ -133,6 +136,7 @@ export async function callChat(opts: ChatOptions): Promise<ChatResult> {
       },
       model: json.model ?? opts.model,
       generationId: json.id ?? response.headers.get('X-Generation-Id'),
+      finishReason: choice?.finish_reason ?? null,
     };
   } finally {
     clearTimeout(timeout);
@@ -173,6 +177,7 @@ export async function* callChatStream(
     let promptTokens = 0;
     let completionTokens = 0;
     let costUsd: number | null = null;
+    let finishReason: string | null = null;
     const toolCalls = new Map<number, { id: string; name: string; arguments: string }>();
 
     if (reader) {
@@ -202,6 +207,7 @@ export async function* callChatStream(
               cost?: number;
             };
             choices?: Array<{
+              finish_reason?: string | null;
               delta?: {
                 content?: string | null;
                 tool_calls?: Array<{
@@ -224,7 +230,9 @@ export async function* callChatStream(
             completionTokens = chunk.usage.completion_tokens ?? completionTokens;
             if (typeof chunk.usage.cost === 'number') costUsd = chunk.usage.cost;
           }
-          const delta = chunk.choices?.[0]?.delta;
+          const choice = chunk.choices?.[0];
+          if (choice?.finish_reason) finishReason = choice.finish_reason;
+          const delta = choice?.delta;
           if (delta?.content) {
             content += delta.content;
             yield { type: 'delta', text: delta.content };
@@ -234,7 +242,11 @@ export async function* callChatStream(
               const index = typeof tc.index === 'number' ? tc.index : 0;
               const existing = toolCalls.get(index) ?? { id: '', name: '', arguments: '' };
               if (tc.id) existing.id = tc.id;
-              if (tc.function?.name) existing.name += tc.function.name;
+              if (tc.function?.name) {
+                const incomingName = tc.function.name;
+                if (existing.name.length === 0) existing.name = incomingName;
+                else if (!existing.name.endsWith(incomingName)) existing.name += incomingName;
+              }
               if (tc.function?.arguments) existing.arguments += tc.function.arguments;
               toolCalls.set(index, existing);
             }
@@ -246,11 +258,13 @@ export async function* callChatStream(
         model?: string;
         id?: string;
         choices?: Array<{
+          finish_reason?: string | null;
           message?: { content?: string | null; tool_calls?: OpenRouterToolCall[] };
         }>;
         usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
       };
-      const message = json.choices?.[0]?.message;
+      const choice = json.choices?.[0];
+      const message = choice?.message;
       content = message?.content ?? '';
       if (content) yield { type: 'delta', text: content };
       if (message?.tool_calls) {
@@ -262,6 +276,7 @@ export async function* callChatStream(
           }),
         );
       }
+      finishReason = choice?.finish_reason ?? null;
       model = json.model ?? model;
       generationId = json.id ?? generationId;
       promptTokens = json.usage?.prompt_tokens ?? 0;
@@ -291,6 +306,7 @@ export async function* callChatStream(
         usage: { promptTokens, completionTokens, costUsd },
         model,
         generationId,
+        finishReason,
       },
     };
   } finally {

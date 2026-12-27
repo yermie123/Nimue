@@ -535,8 +535,12 @@ class NimueRepository private constructor(context: Context) {
         return res
     }
 
-    suspend fun chat(message: String, conversationId: String?): ChatResponse =
-        api.chat(message, conversationId)
+    suspend fun chat(message: String, conversationId: String?): ChatResponse {
+        val res = api.chat(message, conversationId)
+        // Pull any tasks/events created or changed by assistant tools into local Room.
+        runCatching { sync() }
+        return res
+    }
 
     suspend fun chatStream(
         message: String,
@@ -546,6 +550,8 @@ class NimueRepository private constructor(context: Context) {
         onDone: (ChatResponse) -> Unit,
     ) {
         api.chatStream(message, conversationId, voiceMode, onDelta, onDone)
+        // Pull any tasks/events created or changed by assistant tools into local Room.
+        runCatching { sync() }
     }
 
     suspend fun reviewStream(
